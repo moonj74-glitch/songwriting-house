@@ -1,0 +1,15 @@
+{
+  "name": "songwriting-house",
+  "version": "1.0.0",
+  "description": "Songwriting House: a standalone educational songwriting game for the browser.",
+  "private": true,
+  "license": "UNLICENSED",
+  "scripts": {
+    "test": "node --test tests/unit.test.js",
+    "test:e2e": "node tests/e2e.js",
+    "build": "node tools/build-single.js && node tools/build-artifact.js",
+    "perf": "node tools/perf.js",
+    "serve": "node tools/serve.js",
+    "serve:lan": "node tools/serve.js --lan"
+  }
+}

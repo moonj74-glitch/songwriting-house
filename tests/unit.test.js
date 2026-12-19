@@ -1,0 +1,605 @@
+/* Unit tests for the pure game logic. Run: node --test tests/ */
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const M = require('../js/music.js');
+const L = require('../js/lyrics.js');
+const S = require('../js/store.js');
+const ST = require('../js/stamps.js');
+
+test('scale degrees map to C major pitches', () => {
+  assert.equal(M.degreeToMidi(0), 60);
+  assert.equal(M.degreeToMidi(2), 64);
+  assert.equal(M.degreeToMidi(7), 72);
+  assert.equal(M.degreeToMidi(11), 79);
+  assert.equal(M.degreeName(11), 'G5');
+  assert.ok(Math.abs(M.midiToFreq(69) - 440) < 1e-9);
+});
+
+test('chord voicings and chord tones', () => {
+  assert.deepEqual(M.voiceChord('C'), [52, 55, 60]);
+  assert.deepEqual(M.voiceChord('G'), [55, 59, 62]);
+  assert.equal(M.bassNote('C'), 48);
+  assert.deepEqual(M.chordToneDegrees('C'), [0, 2, 4, 7, 9, 11]);
+  M.CHORD_ORDER.forEach((c) => assert.equal(M.voiceChord(c).length, 3, c));
+});
+
+test('placing notes keeps a bar monophonic and inside the bar', () => {
+  let r = M.placeNote([], 0, 4, 2);
+  assert.deepEqual(r.bar, [{ s: 0, l: 4, p: 2 }]);
+  r = M.placeNote(r.bar, 2, 2, 5); // lands inside the first note: first note shortens
+  assert.deepEqual(r.bar, [{ s: 0, l: 2, p: 2 }, { s: 2, l: 2, p: 5 }]);
+  r = M.placeNote(r.bar, 6, 8, 1); // clipped at bar end
+  assert.deepEqual(r.bar[2], { s: 6, l: 2, p: 1 });
+  r = M.placeNote(r.bar, 2, 8, 0); // replaces the note at step 2; clipped by next note
+  assert.deepEqual(r.bar[1], { s: 2, l: 4, p: 0 });
+});
+
+test('resize, move, pitch and delete respect neighbours', () => {
+  const bar = [{ s: 0, l: 2, p: 0 }, { s: 4, l: 2, p: 1 }];
+  assert.equal(M.resizeNote(bar, 0, 2).ok, true);
+  const blocked = M.resizeNote(bar, 0, 3);
+  assert.equal(blocked.ok, false);
+  assert.equal(blocked.reason, 'blocked');
+  assert.equal(M.resizeNote(bar, 1, 3).reason, 'barline');
+  assert.equal(M.resizeNote([{ s: 0, l: 1, p: 0 }], 0, -1).reason, 'shortest');
+  assert.equal(M.moveNote(bar, 0, 2).ok, true);
+  assert.equal(M.moveNote(bar, 0, 3).ok, false);
+  assert.equal(M.setPitch(bar, 1, 11).bar[1].p, 11);
+  assert.equal(M.deleteNote(bar, 0).bar.length, 1);
+  assert.equal(bar.length, 2, 'inputs are not mutated');
+});
+
+test('normalizeBar repairs overlaps and junk', () => {
+  const out = M.normalizeBar([{ s: 4, l: 9, p: 3 }, { s: 0, l: 6, p: 99 }, null, { s: 'x' }, { s: 4, l: 1, p: 1 }]);
+  assert.deepEqual(out, [{ s: 0, l: 4, p: 11 }, { s: 4, l: 4, p: 3 }]);
+});
+
+function sampleSong() {
+  const s = S.createSong({ title: 'Test' });
+  s.lyrics.verse1[0] = 'I walk the road at night';
+  s.lyrics.chorus[0] = 'Home is a light';
+  s.melody.verse[0] = [{ s: 0, l: 2, p: 2 }, { s: 2, l: 2, p: 4 }];
+  s.melody.chorus[0] = [{ s: 0, l: 8, p: 7 }];
+  s.chords.verse = ['C', 'G', 'Am', 'F'];
+  s.chords.chorus = ['F', 'G', 'C', 'C'];
+  return s;
+}
+
+test('rendering a song produces timed events for every section', () => {
+  const s = sampleSong();
+  const r = M.renderSong(s);
+  assert.equal(r.totalBeats, 4 * 16);
+  assert.equal(r.segments.length, 4);
+  const lead = r.events.filter((e) => e.kind === 'lead');
+  assert.equal(lead.length, 2 + 1 + 2 + 1); // verse1, chorus, verse2 (same melody), chorus
+  assert.equal(lead[0].beat, 0);
+  assert.equal(lead[2].midi, 72); // chorus starts with C5
+  assert.equal(lead[2].beat, 16);
+  assert.ok(r.events.some((e) => e.kind === 'chord'));
+  assert.ok(r.events.some((e) => e.kind === 'drum'));
+  // Sorted by time
+  for (let i = 1; i < r.events.length; i++) assert.ok(r.events[i].beat >= r.events[i - 1].beat);
+  // Break blocks have chords but no melody
+  s.arrangement = ['brk'];
+  const b = M.renderSong(s);
+  assert.equal(b.events.filter((e) => e.kind === 'lead').length, 0);
+  assert.ok(b.events.filter((e) => e.kind === 'chord').length > 0);
+});
+
+test('sound choices change the rendered events', () => {
+  const s = sampleSong();
+  const piano = M.renderSong(s).events.filter((e) => e.kind === 'chord').length;
+  s.sound.chords = 'strum';
+  const strum = M.renderSong(s).events.filter((e) => e.kind === 'chord').length;
+  s.sound.chords = 'arp';
+  const arp = M.renderSong(s).events.filter((e) => e.kind === 'arp').length;
+  assert.notEqual(piano, strum);
+  assert.ok(arp > 0);
+  s.sound.groove = 'none';
+  assert.equal(M.renderSong(s).events.filter((e) => e.kind === 'drum').length, 0);
+});
+
+test('locate finds the section, bar and step for a beat', () => {
+  const r = M.renderSong(sampleSong());
+  assert.deepEqual(M.locate(r, 0), { segment: 0, block: 0, type: 'verse1', bar: 0, step: 0 });
+  assert.deepEqual(M.locate(r, 21.5), { segment: 1, block: 1, type: 'chorus', bar: 1, step: 3 });
+  assert.equal(M.locate(r, 999), null);
+});
+
+test('structure insights describe without judging', () => {
+  const lines = M.structureInsights(['chorus', 'verse1', 'chorus', 'chorus']);
+  assert.ok(lines.some((l) => /chorus first/i.test(l) || /hook/i.test(l)));
+  assert.ok(lines.some((l) => /in a row/i.test(l)));
+  const all = M.structureInsights(['verse1', 'brk']).join(' ') + M.structureInsights(['chorus']).join(' ');
+  assert.ok(!/\b(good|bad|wrong|better|worse)\b/i.test(all), 'no judgemental words');
+  assert.ok(!/\b(good|bad|wrong|better|worse)\b/i.test(M.CHORD_ORDER.map((c) => M.describeProgression([c, c, c, c])).join(' ')));
+});
+
+test('syllable counting is approximately right', () => {
+  const cases = { night: 1, walking: 2, beautiful: 3, the: 1, tomorrow: 3, home: 1, morning: 2, fire: 1, little: 2 };
+  for (const [w, n] of Object.entries(cases)) assert.equal(L.syllablesInWord(w), n, w);
+  assert.equal(L.countLineSyllables('I walk the road at night'), 6);
+  assert.equal(L.syllableChunks('walking home').length, 3);
+});
+
+test('rhyme detection and suggestions', () => {
+  assert.equal(L.familyOf('night'), L.familyOf('bright'));
+  assert.equal(L.familyOf('despite'), L.familyOf('kite'));
+  assert.equal(L.familyOf('rain'), L.familyOf('lane'));
+  assert.notEqual(L.familyOf('night'), L.familyOf('day'));
+  const sch = L.rhymeScheme(['I walk at night', 'all through the day', 'under the light', 'I go away']);
+  assert.deepEqual(sch.letters, ['A', 'B', 'A', 'B']);
+  assert.equal(sch.anyRhyme, true);
+  assert.equal(L.rhymeScheme(['one line', 'two words', 'three', '']).anyRhyme, false);
+  const r = L.rhymesWith('home');
+  assert.ok(r.perfect.includes('roam'));
+  assert.ok(r.near.includes('alone'));
+});
+
+test('song model: create, normalize, readiness and unlocking', () => {
+  const s = S.createSong();
+  assert.equal(S.roomUnlocked(s, 'lyrics'), true);
+  assert.equal(S.roomUnlocked(s, 'melody'), false);
+  s.lyrics.verse1[0] = 'hello';
+  s.lyrics.chorus[0] = 'world';
+  S.advanceReached(s);
+  assert.equal(S.roomUnlocked(s, 'melody'), true);
+  assert.equal(S.roomUnlocked(s, 'chords'), false);
+  const free = S.createSong({ mode: 'free' });
+  assert.equal(S.roomUnlocked(free, 'studio'), true);
+  const n = S.normalizeSong({ title: '  ', tempo: 999, arrangement: ['break', 'nope', 'chorus'], chords: { verse: ['C', 'X'] }, sound: { lead: 'kazoo' } });
+  assert.equal(n.title, 'Untitled Song');
+  assert.equal(n.tempo, 140);
+  assert.deepEqual(n.arrangement, ['brk', 'chorus']);
+  assert.deepEqual(n.chords.verse, ['C', null, null, null]);
+  assert.equal(n.sound.lead, 'flute');
+  assert.equal(S.normalizeSong(null), null);
+});
+
+test('library saves, lists and reopens songs; second song does not overwrite the first', () => {
+  const storage = S.memoryStorage();
+  const lib = S.makeLibrary(storage);
+  const a = sampleSong();
+  assert.equal(lib.save(a), true);
+  const b = S.createSong({ title: 'Second' });
+  b.updatedAt = a.updatedAt + 10;
+  lib.save(b);
+  const lib2 = S.makeLibrary(storage); // simulate reload
+  assert.equal(lib2.count(), 2);
+  const again = lib2.get(a.id);
+  assert.deepEqual(again.lyrics, a.lyrics);
+  assert.deepEqual(again.melody, a.melody);
+  assert.deepEqual(again.chords, a.chords);
+  assert.equal(lib2.list()[0].title, 'Second');
+  lib2.remove(b.id);
+  assert.equal(S.makeLibrary(storage).count(), 1);
+});
+
+test('export/import round-trips songs; text sheet includes lyrics and chords', () => {
+  const a = sampleSong();
+  const json = S.exportSongs([a]);
+  const res = S.importText(json);
+  assert.equal(res.songs.length, 1);
+  assert.deepEqual(res.songs[0].melody, a.melody);
+  assert.equal(S.importText('not json').songs.length, 0);
+  assert.equal(S.importText('{"hello":1}').songs.length, 0);
+  assert.equal(S.importText(JSON.stringify(a)).songs.length, 1, 'bare song object accepted');
+  const txt = S.songToText(a);
+  assert.match(txt, /I walk the road at night/);
+  assert.match(txt, /\[Chorus\]/);
+  assert.match(txt, /C {5}I walk/);
+  assert.equal(S.safeFileStem('My/Song: "Wow"!'), 'MySong Wow');
+});
+
+test('stamps reward attempts and are only earned once', () => {
+  const s = sampleSong();
+  s.lyrics.verse1[1] = 'The blue door is open';
+  const profile = { stamps: {} };
+  const first = ST.check(s, profile, { songCount: 1 }).map((x) => x.id);
+  assert.ok(first.includes('color'));
+  assert.ok(first.includes('longnote'));
+  assert.ok(first.includes('minor'));
+  assert.ok(!first.includes('encore'));
+  assert.equal(ST.check(s, profile, { songCount: 1 }).length, 0);
+  assert.deepEqual(ST.check(s, profile, { songCount: 2 }).map((x) => x.id), ['encore']);
+  ST.LIST.forEach((st) => assert.ok(!/\b(good|bad|wrong)\b/i.test(st.msg + st.hint), st.id));
+});
+
+/* ---------------- 1.0 features ---------------- */
+
+test('keys transpose playback and rename chords and notes', () => {
+  const s = sampleSong();
+  const inC = M.renderSong(s).events.filter((e) => e.kind === 'lead')[0].midi;
+  s.key = 'D';
+  const inD = M.renderSong(s);
+  assert.equal(inD.events.filter((e) => e.kind === 'lead')[0].midi, inC + 2);
+  assert.equal(inD.key, 'D');
+  assert.equal(M.chordDisplay('C', 'D'), 'D');
+  assert.equal(M.chordDisplay('Am', 'D'), 'Bm');
+  assert.equal(M.chordDisplay('Bb', 'D'), 'C');
+  assert.equal(M.chordDisplay('Bb', 'C'), 'B♭');
+  assert.equal(M.chordDisplay('Dm', 'Eb'), 'Fm');
+  assert.equal(M.chordDisplay('G', 'A'), 'E');
+  assert.equal(M.degreeName(2, 'D', 'letters'), 'F♯4');
+  assert.equal(M.degreeName(0, 'Bb', 'letters'), 'B♭3');
+  assert.equal(M.degreeName(0, 'G', 'letters'), 'G3');
+  assert.equal(M.degreeName(7, 'C', 'solfege'), 'do′');
+  assert.equal(M.degreeName(4, 'C', 'numbers'), '5');
+  for (const k of M.KEYS) {
+    // every key keeps the melody inside a singable range
+    assert.ok(M.degreeToMidi(0, k.id) >= 55 && M.degreeToMidi(11, k.id) <= 84, k.id);
+  }
+});
+
+test('every chord in every key has a name, Roman numeral and voicing', () => {
+  for (const k of M.KEYS) for (const c of M.CHORD_ORDER) {
+    assert.match(M.chordDisplay(c, k.id), /^[A-G][♯♭]?m?$/, k.id + ' ' + c);
+  }
+  for (const c of M.CHORD_ORDER) { assert.ok(M.CHORDS[c].roman); assert.equal(M.voiceChord(c).length, 3); assert.ok(M.NEXT[c].length); }
+});
+
+test("Pip's sketch fits syllables, stays in range and lands on chord tones", () => {
+  const syl = [6, 8, 3, 0];
+  const chords = ['C', 'G', 'Am', 'F'];
+  const bars = M.sketchMelody(syl, chords, { seed: 42, center: 4, defaultNotes: 4 });
+  assert.deepEqual(bars.map((b) => b.length), [6, 8, 3, 4]);
+  bars.forEach((bar, i) => {
+    assert.deepEqual(M.normalizeBar(bar), bar, 'valid, sorted, non-overlapping');
+    const end = bar[bar.length - 1];
+    assert.ok(end.s + end.l <= 8);
+    assert.ok(M.chordToneDegrees(chords[i]).includes(end.p), 'bar ' + i + ' ends on a chord tone');
+    assert.ok(M.chordToneDegrees(chords[i]).includes(bar[0].p), 'bar ' + i + ' starts on a chord tone');
+  });
+  assert.deepEqual(M.sketchMelody(syl, chords, { seed: 42 }), M.sketchMelody(syl, chords, { seed: 42 }), 'same seed, same sketch');
+  assert.notDeepEqual(M.sketchMelody(syl, chords, { seed: 42 }), M.sketchMelody(syl, chords, { seed: 7 }));
+  for (let n = 1; n <= 8; n++) {
+    const r = M.sketchRhythm(n, M.makeRng(n));
+    assert.equal(r.length, n);
+    assert.ok(r[r.length - 1].s + r[r.length - 1].l <= 8);
+  }
+});
+
+test('bridge, verse 3, intro and outro render with the right material and length', () => {
+  const s = sampleSong();
+  s.melody.bridge[0] = [{ s: 0, l: 4, p: 9 }];
+  s.chords.bridge = ['Dm', 'G', 'Em', 'Am'];
+  s.arrangement = ['intro', 'verse1', 'bridge', 'verse3', 'outro'];
+  const r = M.renderSong(s);
+  assert.equal(r.totalBeats, 8 + 16 + 16 + 16 + 12);
+  assert.equal(M.arrangementBeats(s.arrangement), r.totalBeats);
+  const leads = r.events.filter((e) => e.kind === 'lead');
+  assert.equal(leads.filter((e) => e.beat < 8).length, 0, 'intro has no melody');
+  assert.ok(leads.some((e) => e.midi === M.degreeToMidi(9) && e.beat === 24), 'bridge melody plays');
+  const lastChord = r.events.filter((e) => e.kind === 'chord').pop();
+  assert.equal(lastChord.chord, 'C');
+  assert.equal(lastChord.beat, r.totalBeats - 4, 'outro ends on a held home chord');
+  assert.ok(M.structureInsights(s.arrangement).some((t) => /intro/i.test(t)));
+  assert.ok(M.structureInsights(['verse1', 'bridge', 'chorus']).some((t) => /homecoming/i.test(t)));
+});
+
+test('count-in, new grooves, chord sounds and mixer levels', () => {
+  const s = sampleSong();
+  const r = M.renderSong(s, null, { countIn: true });
+  assert.equal(r.segments[0].type, 'countin');
+  assert.equal(r.events.filter((e) => e.kind === 'click').length, 4);
+  assert.equal(r.events.filter((e) => e.kind === 'lead')[0].beat, 4);
+  assert.equal(M.locate(r, 5).block, 0);
+  for (const g of Object.keys(M.GROOVES)) { s.sound.groove = g; M.renderSong(s); }
+  s.sound.groove = 'fourfloor';
+  assert.equal(M.renderSong(s).events.filter((e) => e.kind === 'drum' && e.sound === 'kick' && e.beat < 4).length, 4);
+  s.sound.chords = 'organ';
+  assert.ok(M.renderSong(s).events.some((e) => e.kind === 'chord' && e.style === 'organ'));
+  s.mix.drums = 0;
+  assert.equal(M.renderSong(s).mix.drums, 0);
+});
+
+test('WAV encoding produces a valid 16-bit PCM file', () => {
+  const samples = new Float32Array([0, 0.5, -0.5, 1, -1, 2]);
+  const bytes = M.encodeWav(samples, 22050);
+  const dv = new DataView(bytes.buffer);
+  assert.equal(String.fromCharCode(...bytes.slice(0, 4)), 'RIFF');
+  assert.equal(String.fromCharCode(...bytes.slice(8, 12)), 'WAVE');
+  assert.equal(dv.getUint32(24, true), 22050);
+  assert.equal(dv.getUint16(34, true), 16);
+  assert.equal(dv.getUint32(40, true), samples.length * 2);
+  assert.equal(bytes.length, 44 + samples.length * 2);
+  assert.equal(dv.getInt16(44 + 3 * 2, true), 32767);
+  assert.equal(dv.getInt16(44 + 5 * 2, true), 32767, 'clipped');
+});
+
+test('v0.1 songs load into the 1.0 model without losing anything', () => {
+  const old = {
+    schema: 1, id: 'sold123', title: 'Old Song', tempo: 100,
+    sound: { lead: 'flute', chords: 'piano', groove: 'backbeat', bass: true },
+    lyrics: { verse1: ['a', '', '', ''], chorus: ['b', '', '', ''], verse2: ['', '', '', ''] },
+    melody: { verse: [[{ s: 0, l: 2, p: 3 }], [], [], []], chorus: [[{ s: 0, l: 8, p: 7 }], [], [], []] },
+    chords: { verse: ['C', 'G', 'Am', 'F'], chorus: ['F', 'G', 'C', 'C'] },
+    arrangement: ['verse1', 'chorus', 'brk'], flags: { reached: 4, structureOK: true, studioPlayed: true, saved: true }
+  };
+  const n = S.normalizeSong(old);
+  assert.equal(n.schema, 2);
+  assert.equal(n.key, 'C');
+  assert.deepEqual(n.lyrics.bridge, ['', '', '', '']);
+  assert.deepEqual(n.melody.bridge, [[], [], [], []]);
+  assert.deepEqual(n.chords.bridge, [null, null, null, null]);
+  assert.deepEqual(n.melody.verse, old.melody.verse);
+  assert.deepEqual(n.arrangement, old.arrangement);
+  assert.deepEqual(n.mix, M.DEFAULT_MIX);
+  assert.equal(S.roomReady(n, 'studio'), true);
+  const weird = S.normalizeSong({ key: 'H', mix: { lead: 7, drums: -1, bass: 'x' }, arrangement: ['intro', 'bridge', 'outro', 'verse3', 'x'] });
+  assert.equal(weird.key, 'C');
+  assert.deepEqual(weird.mix, { lead: 1, chords: M.DEFAULT_MIX.chords, bass: M.DEFAULT_MIX.bass, drums: 0 });
+  assert.deepEqual(weird.arrangement, ['intro', 'bridge', 'outro', 'verse3']);
+});
+
+test('settings, sparks, glossary and text sheet for new sections', () => {
+  const st = S.normalizeSettings({ textSize: 'large', names: 'solfege', motion: 'x', volume: 3, countIn: true });
+  assert.deepEqual(st, { textSize: 'large', names: 'solfege', motion: 'full', volume: 1, countIn: true });
+  assert.deepEqual(S.normalizeSettings(null).names, 'letters');
+  assert.ok(L.GLOSSARY.length >= 15 && L.SPARK_RULES.length >= 10);
+  const s = sampleSong();
+  s.key = 'G';
+  s.lyrics.bridge[0] = 'Something new';
+  s.chords.bridge = ['Dm', 'G', 'Em', 'Am'];
+  s.arrangement = ['intro', 'verse1', 'bridge', 'outro'];
+  const txt = S.songToText(s);
+  assert.match(txt, /Key of G major/);
+  assert.match(txt, /\[Bridge\]/);
+  assert.match(txt, /Am {4}Something new/);
+  assert.match(txt, /\(final chord\)/);
+  assert.match(txt, /G {5}I walk the road/, 'verse chord C shows as G in the key of G');
+  const created = S.createSong({ mode: 'free', topic: 'road', key: 'E', tempo: 120, sound: { groove: 'shuffle' }, spark: 'Use a color' });
+  assert.equal(created.key, 'E');
+  assert.equal(created.sound.groove, 'shuffle');
+  assert.equal(created.sound.lead, 'flute');
+  assert.equal(created.spark, 'Use a color');
+});
+
+test('new stamps: bridge, bookends, key, mixer, sketch', () => {
+  const s = sampleSong();
+  s.arrangement = ['intro', 'verse1', 'bridge', 'chorus', 'outro'];
+  s.chords.bridge[0] = 'Dm';
+  s.stats.keys = ['C', 'D'];
+  s.stats.mixed = true;
+  s.stats.sketched = true;
+  const got = ST.check(s, { stamps: {} }, { songCount: 1 }).map((x) => x.id);
+  for (const id of ['bridge', 'bookends', 'newkey', 'mixer', 'sketch']) assert.ok(got.includes(id), id);
+  assert.equal(ST.LIST.length, 27);
+});
+
+test('melody shape descriptions', () => {
+  const arch = M.melodyShape([[{ s: 0, l: 2, p: 1 }, { s: 2, l: 2, p: 2 }], [{ s: 0, l: 2, p: 6 }, { s: 2, l: 2, p: 7 }], [{ s: 0, l: 2, p: 6 }], [{ s: 0, l: 2, p: 2 }, { s: 2, l: 2, p: 1 }]]);
+  assert.equal(arch.contour, 'arch');
+  assert.equal(arch.range, 7);
+  assert.equal(arch.high.bar, 1);
+  const rising = M.melodyShape([[{ s: 0, l: 2, p: 0 }, { s: 2, l: 2, p: 1 }, { s: 4, l: 2, p: 2 }], [], [], [{ s: 0, l: 2, p: 6 }, { s: 2, l: 2, p: 7 }, { s: 4, l: 2, p: 8 }]]);
+  assert.equal(rising.contour, 'rising');
+  assert.equal(M.melodyShape([[{ s: 0, l: 2, p: 4 }, { s: 2, l: 2, p: 5 }, { s: 4, l: 2, p: 4 }, { s: 6, l: 2, p: 5 }], [{ s: 0, l: 2, p: 4 }, { s: 2, l: 2, p: 5 }]]).contour, 'level');
+  assert.equal(M.melodyShape([[], [], [], []]).count, 0);
+});
+
+/* ---------------- Save safety (old tabs, unreadable data, failed writes) ---------------- */
+
+test('two open tabs never erase each other\'s songs', () => {
+  const storage = S.memoryStorage();
+  const tabA = S.makeLibrary(storage);
+  const tabB = S.makeLibrary(storage); // opened before tab A saved anything
+  const one = sampleSong(); one.title = 'From tab A';
+  const two = sampleSong(); two.id = 'stwo1234'; two.title = 'From tab B';
+  assert.equal(tabA.save(one), true);
+  assert.equal(tabB.save(two), true);
+  one.lyrics.verse1[0] = 'edited again in tab A';
+  assert.equal(tabA.save(one), true);
+  const stored = JSON.parse(storage.getItem(S.KEY_SONGS));
+  assert.deepEqual(Object.keys(stored).sort(), [one.id, two.id].sort());
+  assert.equal(stored[two.id].title, 'From tab B');
+  assert.equal(stored[one.id].lyrics.verse1[0], 'edited again in tab A');
+  assert.equal(tabA.count(), 2, 'tab A now also lists the song made in tab B');
+  // deleting in one tab does not resurrect or erase the other song
+  tabB.remove(one.id);
+  assert.deepEqual(Object.keys(JSON.parse(storage.getItem(S.KEY_SONGS))), [two.id]);
+});
+
+test('unreadable saved data is set aside, never overwritten', () => {
+  const storage = S.memoryStorage();
+  storage.setItem(S.KEY_SONGS, '{"broken": tru');
+  const lib = S.makeLibrary(storage);
+  const health = lib.health();
+  assert.equal(health.quarantined.length, 1);
+  assert.equal(lib.readQuarantined(health.quarantined[0]), '{"broken": tru', 'original text kept byte for byte');
+  assert.equal(lib.count(), 0);
+  assert.equal(lib.save(sampleSong()), true, 'new work can still be saved');
+  assert.equal(storage.getItem(health.quarantined[0]), '{"broken": tru');
+});
+
+test('if unreadable data cannot be set aside, saving pauses instead of overwriting it', () => {
+  const inner = S.memoryStorage();
+  inner.setItem(S.KEY_SONGS, 'not json at all');
+  const storage = {
+    getItem: inner.getItem, removeItem: inner.removeItem,
+    setItem: (k, v) => { if (/unreadable/.test(k)) throw new Error('QuotaExceededError'); inner.setItem(k, v); }
+  };
+  const lib = S.makeLibrary(storage);
+  assert.equal(lib.health().blocked, true);
+  assert.equal(lib.save(sampleSong()), false);
+  assert.equal(inner.getItem(S.KEY_SONGS), 'not json at all', 'unreadable data untouched');
+});
+
+test('songs saved by a newer version are kept exactly as stored when other songs save', () => {
+  const storage = S.memoryStorage();
+  const future = Object.assign(JSON.parse(JSON.stringify(sampleSong())), { id: 'sfuture1', schema: 9, newField: { keep: 'me' } });
+  storage.setItem(S.KEY_SONGS, JSON.stringify({ sfuture1: future }));
+  const lib = S.makeLibrary(storage);
+  const mine = sampleSong(); mine.id = 'smine123';
+  lib.save(mine);
+  const stored = JSON.parse(storage.getItem(S.KEY_SONGS));
+  assert.deepEqual(stored.sfuture1, future);
+});
+
+test('a failed write reports failure and leaves the stored songs intact', () => {
+  const inner = S.memoryStorage();
+  const lib0 = S.makeLibrary(inner);
+  const a = sampleSong();
+  lib0.save(a);
+  const before = inner.getItem(S.KEY_SONGS);
+  let full = false;
+  const storage = { getItem: inner.getItem, removeItem: inner.removeItem, setItem: (k, v) => { if (full && k === S.KEY_SONGS) throw new Error('QuotaExceededError'); inner.setItem(k, v); } };
+  const lib = S.makeLibrary(storage);
+  full = true;
+  a.title = 'Changed while storage is full';
+  assert.equal(lib.save(a), false);
+  assert.equal(inner.getItem(S.KEY_SONGS), before);  // once there is room again, the next save is not mistaken for another tab's change
+  full = false;
+  a.updatedAt += 5;
+  assert.equal(lib.save(a), true);
+  assert.equal(lib.lastKept, null);
+  assert.equal(Object.keys(JSON.parse(inner.getItem(S.KEY_SONGS))).length, 1);
+});
+
+test('progress from two tabs is merged: stamps and tutorial completion are never lost', () => {
+  const storage = S.memoryStorage();
+  const tabA = S.makeLibrary(storage), tabB = S.makeLibrary(storage);
+  const pA = tabA.loadProfile(), pB = tabB.loadProfile();
+  pA.stamps.color = { at: 1 }; pA.tutorialDone = true;
+  tabA.saveProfile(pA);
+  pB.stamps.leap = { at: 2 };
+  tabB.saveProfile(pB);
+  const p = S.makeLibrary(storage).loadProfile();
+  assert.deepEqual(Object.keys(p.stamps).sort(), ['color', 'leap']);
+  assert.equal(p.tutorialDone, true);
+  const bad = S.memoryStorage();
+  bad.setItem(S.KEY_PROFILE, '{oops');
+  const lib = S.makeLibrary(bad);
+  assert.equal(lib.loadProfile().tutorialDone, false);
+  assert.equal(lib.health().quarantined.length, 1, 'unreadable progress set aside too');
+});
+
+test('backup restores into a fresh profile and rejects invalid input without changes', () => {
+  const a = sampleSong();
+  const backup = S.exportSongs([a]);
+  const fresh = S.makeLibrary(S.memoryStorage());
+  const res = S.importText(backup);
+  res.songs.forEach((s) => fresh.save(s));
+  assert.deepEqual(fresh.get(a.id).melody, a.melody);
+  assert.deepEqual(fresh.get(a.id).lyrics, a.lyrics);
+  for (const bad of ['', 'null', '[]', '{"songs": "nope"}', '{"app":"Other"}']) {
+    const r = S.importText(bad);
+    assert.equal(r.songs.length, 0, JSON.stringify(bad));
+    assert.ok(r.errors.length, 'error explained for ' + JSON.stringify(bad));
+  }
+  assert.equal(fresh.count(), 1);
+});
+
+test('Song Spark hooks fill one bar cleanly and never earn a melody stamp by themselves', () => {
+  assert.ok(M.STARTER_HOOKS.length >= 3);
+  M.STARTER_HOOKS.forEach((hk) => {
+    assert.deepEqual(M.normalizeBar(hk.bar), hk.bar, hk.id + ' is a valid bar');
+    const last = hk.bar[hk.bar.length - 1];
+    assert.equal(last.s + last.l, M.STEPS_PER_BAR, hk.id + ' fills the bar');
+    const song = S.createSong();
+    song.melody.verse[0] = M.cloneBar(hk.bar);
+    const earned = ST.check(song, { stamps: {} }, {}).filter((st) => st.room === 'melody');
+    assert.deepEqual(earned.map((st) => st.id), [], hk.id + ' earns no melody stamp');
+  });
+});
+
+test('Song Spark chords earn no chord stamps until the player changes one', () => {
+  const song = S.createSong();
+  song.chords.verse = ['Am', 'F', 'C', 'G'];
+  song.chords.chorus = ['C', 'Bb', 'F', 'C'];
+  song.stats.sparkChords = ST.sparkKey(song);
+  const seeded = S.normalizeSong(JSON.parse(JSON.stringify(song)));
+  assert.equal(seeded.stats.sparkChords, song.stats.sparkChords, 'the seed survives a save and reload');
+  const chordStamps = (s) => ST.check(s, { stamps: {} }, {}).filter((st) => st.room === 'chords').map((st) => st.id).sort();
+  assert.deepEqual(chordStamps(seeded), [], 'untouched spark chords earn nothing');
+  seeded.chords.chorus[3] = 'G';
+  assert.deepEqual(chordStamps(seeded), ['minor', 'spice', 'twoflavors'], 'after one change they count');
+  const plain = S.createSong();
+  plain.chords.verse = ['Am', 'F', 'C', 'G'];
+  plain.chords.chorus = ['C', 'Bb', 'F', 'C'];
+  assert.deepEqual(chordStamps(plain), ['minor', 'spice', 'twoflavors'], 'chords the player chose count as before');
+});
+
+test('adventures are recognised from the song itself, each with a positive and a negative case', () => {
+  const AD = require('../js/adventures.js');
+  assert.equal(AD.LIST.length, 12);
+  const blank = S.createSong();
+  assert.deepEqual(AD.explored(blank), [], 'a new song has explored nothing');
+  const yes = {
+    twice: (s) => { s.lyrics.verse1[0] = 'Porch light burning'; s.lyrics.chorus[0] = 'Leave the porch light on'; },
+    windows: (s) => { s.lyrics.verse1 = ['a', 'b', 'c', 'd']; },
+    story: (s) => { s.lyrics.verse1 = ['a', 'b', 'c', 'd']; s.lyrics.verse2 = ['e', 'f', 'g', 'h']; },
+    echobird: (s) => { s.melody.verse[0] = [{ s: 0, l: 2, p: 4 }]; s.melody.verse[2] = [{ s: 0, l: 2, p: 4 }]; },
+    mirror: (s) => { s.melody.verse[0] = [{ s: 0, l: 2, p: 1 }, { s: 2, l: 2, p: 2 }, { s: 4, l: 2, p: 3 }]; s.melody.chorus[1] = [{ s: 0, l: 2, p: 6 }, { s: 2, l: 2, p: 5 }, { s: 4, l: 2, p: 4 }]; },
+    breath: (s) => { s.melody.verse[0] = [{ s: 0, l: 2, p: 4 }, { s: 3, l: 1, p: 4 }]; },
+    home: (s) => { s.chords.verse = ['C', 'F', 'G', 'C']; },
+    paths: (s) => { s.chords.verse = ['C', 'F', 'G', 'C']; s.chords.chorus = ['Am', 'F', 'C', 'G']; },
+    longway: (s) => { s.arrangement = ['intro', 'verse1', 'chorus', 'verse2', 'chorus', 'bridge', 'outro']; },
+    visitor: (s) => { s.arrangement = ['bridge', 'chorus', 'bridge', 'chorus']; },
+    nightowl: (s) => { s.tempo = 72; },
+    clothes: (s) => { s.sound.lead = 'reed'; }
+  };
+  const no = {
+    twice: (s) => { s.lyrics.verse1[0] = 'That was then'; s.lyrics.chorus[0] = 'that is now'; },
+    windows: (s) => { s.lyrics.verse1 = ['a', 'b', 'c', '']; },
+    story: (s) => { s.lyrics.verse1 = ['a', 'b', 'c', 'd']; s.lyrics.verse2 = ['e', 'f', 'g', 'A']; },
+    echobird: (s) => { s.melody.verse[0] = [{ s: 0, l: 2, p: 4 }]; s.melody.verse[1] = [{ s: 0, l: 2, p: 4 }]; },
+    mirror: (s) => { s.melody.verse[0] = [{ s: 0, l: 2, p: 1 }, { s: 2, l: 2, p: 2 }, { s: 4, l: 2, p: 3 }]; },
+    breath: (s) => { s.melody.verse[0] = [{ s: 0, l: 2, p: 4 }, { s: 2, l: 2, p: 4 }]; },
+    home: (s) => { s.chords.verse = ['C', 'C', 'C', 'C']; },
+    paths: (s) => { s.chords.verse = ['C', 'F', 'G', 'C']; s.chords.chorus = ['C', 'F', 'G', 'C']; },
+    longway: (s) => { s.arrangement = ['verse1', 'chorus', 'verse2', 'chorus', 'bridge', 'chorus']; },
+    visitor: (s) => { s.arrangement = ['verse1', 'chorus', 'verse2', 'bridge']; },
+    nightowl: (s) => { s.tempo = 73; },
+    clothes: (s) => { s.sound.lead = 'flute'; }
+  };
+  AD.LIST.forEach((a) => {
+    const p = S.createSong(); yes[a.id](p);
+    assert.ok(AD.explored(p).includes(a.id), a.id + ' recognised');
+    const n = S.createSong(); no[a.id](n);
+    assert.ok(!AD.explored(n).includes(a.id), a.id + ' not recognised in the near miss');
+    assert.ok(['lyrics', 'melody', 'chords', 'structure', 'studio'].includes(a.room), a.id + ' opens a real room');
+  });
+});
+
+test('a tab that missed the other tab\'s save keeps both versions instead of overwriting', () => {
+  const storage = S.memoryStorage();
+  const tabA = S.makeLibrary(storage), tabB = S.makeLibrary(storage);
+  const song = sampleSong();
+  song.updatedAt = 1000;
+  tabA.save(song);
+  tabB.reload();
+  const a = S.cloneSong(song); a.lyrics.verse1[0] = 'tab A words'; a.updatedAt = 2000;
+  tabA.save(a);
+  // tab B never heard about tab A's save
+  const b = S.cloneSong(song); b.lyrics.verse1[0] = 'tab B words'; b.updatedAt = 1500;
+  tabB.save(b);
+  const stored = Object.values(JSON.parse(storage.getItem(S.KEY_SONGS)));
+  assert.deepEqual(stored.map((s) => s.lyrics.verse1[0]).sort(), ['tab A words', 'tab B words']);
+  assert.match(tabB.lastKept.title, /\(other tab\)$/);
+  // saving again with nothing new from tab A makes no further copies
+  b.updatedAt = 1600; tabB.save(b);
+  assert.equal(Object.keys(JSON.parse(storage.getItem(S.KEY_SONGS))).length, 2);
+  assert.equal(tabB.lastKept, null);
+});
+
+test('the play server only ever reads inside dist/', () => {
+  const path = require('path');
+  const { resolve } = require('../tools/serve.js');
+  assert.equal(path.basename(resolve('/')), 'songwriting-house.html');
+  assert.equal(path.basename(resolve('/songwriting-house.html?x=1')), 'songwriting-house.html');
+  for (const bad of ['/../package.json', '/%2e%2e/package.json', '/..%5cpackage.json', '/%E0%A4%A', '/..']) {
+    assert.equal(resolve(bad), null, bad);
+  }
+});
+
+test('bridge melody and chords count for adventures only when the bridge is in the song', () => {
+  const AD = require('../js/adventures.js');
+  const s = S.createSong();
+  s.chords.bridge = ['F', 'G', 'Am', 'F'];
+  s.melody.bridge[0] = [{ s: 0, l: 1, p: 1 }, { s: 3, l: 1, p: 2 }];
+  assert.deepEqual(AD.explored(s).filter((id) => id === 'home' || id === 'breath'), [], 'bridge left out of the song');
+  s.arrangement = ['verse1', 'chorus', 'bridge', 'chorus'];
+  assert.deepEqual(AD.explored(s).filter((id) => id === 'home' || id === 'breath').sort(), ['breath', 'home']);
+});
