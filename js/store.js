@@ -55,8 +55,11 @@
     };
   }
 
+  function futureSong(raw) {
+    return !!(raw && typeof raw === 'object' && typeof raw.schema === 'number' && raw.schema > SCHEMA);
+  }
   function normalizeSong(raw) {
-    if (!raw || typeof raw !== 'object') return null;
+    if (!raw || typeof raw !== 'object' || futureSong(raw)) return null;
     var s = createSong();
     s.id = typeof raw.id === 'string' && /^[A-Za-z0-9_-]{4,40}$/.test(raw.id) ? raw.id : uid();
     s.title = str(raw.title, 80).trim() || 'Untitled Song';
@@ -216,17 +219,29 @@
       try { storage.setItem(key, JSON.stringify(value)); return true; } catch (e) { return false; }
     }
 
-    function normalizeAll(map) {
-      var out = {};
+    var songs = {}, seenAt = {}, seenRevision = {}, future = {};
+    function took(map, preserveId) {
+      var priorTime = seenAt[preserveId], priorRevision = seenRevision[preserveId];
+      songs = Object.create(null);
+      seenAt = Object.create(null);
+      seenRevision = Object.create(null);
+      future = Object.create(null);
       Object.keys(map || {}).forEach(function (id) {
-        var s = normalizeSong(map[id]);
-        if (s) out[s.id] = s;
+        var raw = map[id];
+        if (futureSong(raw)) { future[id] = raw; return; }
+        var s = normalizeSong(raw);
+        if (s) {
+          songs[s.id] = s;
+          seenAt[s.id] = s.updatedAt;
+          seenRevision[s.id] = JSON.stringify(raw);
+        }
       });
-      return out;
+      // A dirty editor must retain its own baseline even as the shelf refreshes.
+      if (preserveId && priorRevision !== undefined && songs[preserveId]) {
+        seenAt[preserveId] = priorTime;
+        seenRevision[preserveId] = priorRevision;
+      }
     }
-
-    var songs = {}, seenAt = {}; // seenAt: each song's updatedAt as storage last held it
-    function took(map) { songs = normalizeAll(map); seenAt = {}; Object.keys(songs).forEach(function (id) { seenAt[id] = songs[id].updatedAt; }); }
     took(readSafely(KEY_SONGS) || {});
 
     /* Read-modify-write against what is in storage right now. */
@@ -251,18 +266,33 @@
       },
       get: function (id) { return songs[id] ? cloneSong(songs[id]) : null; },
       has: function (id) { return !!songs[id]; },
+      isFuture: function (id) { return Object.prototype.hasOwnProperty.call(future, id); },
+      futureList: function () {
+        return Object.keys(future).map(function (id) {
+          var raw = future[id];
+          return { id: id, title: str(raw.title, 80).trim() || 'Song from a newer version', raw: JSON.parse(JSON.stringify(raw)) };
+        });
+      },
+      allForExport: function () {
+        return this.list().concat(this.futureList().map(function (entry) { return entry.raw; }));
+      },
       save: function (song, expectedExisting) {
-        var copy = normalizeSong(JSON.parse(JSON.stringify(song))), known = seenAt[copy.id], self = this;
+        var self = this;
         this.lastKept = null;
         this.lastSaveError = null;
+        if (futureSong(song)) { this.lastSaveError = 'future'; return false; }
+        var copy = normalizeSong(JSON.parse(JSON.stringify(song)));
+        if (!copy) return false;
+        var known = seenAt[copy.id], revision = seenRevision[copy.id];
         var ok = update(function (map) {
           if ((expectedExisting || known !== undefined) && !Object.prototype.hasOwnProperty.call(map, copy.id)) {
             self.lastSaveError = 'deleted';
             return false;
           }
+          if (futureSong(map[copy.id])) { self.lastSaveError = 'future'; return false; }
           var there = map[copy.id] && normalizeSong(map[copy.id]);
-          // Another tab saved this song after we last read it (its storage event can arrive late): keep that version too.
-          if (there && known && there.updatedAt !== known) {
+          // Timestamps can be identical. Compare the stored record, not its clock.
+          if (there && revision !== undefined && JSON.stringify(map[copy.id]) !== revision) {
             var kept = duplicateSong(there);
             kept.title = (there.title + ' (other tab)').slice(0, 80);
             map[kept.id] = kept;
@@ -273,6 +303,7 @@
         if (!ok) {
           this.lastKept = null;
           if (this.lastSaveError === 'deleted') delete songs[copy.id];
+          else if (this.lastSaveError === 'future') this.reload();
           else {
             var previous = songs[copy.id];
             if (!previous || !previous.flags.saved) copy.flags.saved = false;
@@ -283,6 +314,7 @@
       },
       importSong: function (song) {
         var copy = cloneSong(song);
+        if (!copy) return false;
         return update(function (map) {
           // Another tab may have added this ID since the shelf was rendered.
           if (Object.prototype.hasOwnProperty.call(map, copy.id)) {
@@ -294,16 +326,24 @@
         });
       },
       remove: function (id) {
-        return update(function (map) { delete map[id]; });
+        return update(function (map) {
+          if (futureSong(map[id])) return false;
+          delete map[id];
+        });
       },
       /* What storage holds for one song right now (another tab may have changed it). */
       peek: function (id) {
         var r = readObject(KEY_SONGS);
         return r.ok && r.value && r.value[id] ? normalizeSong(r.value[id]) : null;
       },
-      reload: function () { var m = readSafely(KEY_SONGS); if (m) took(m); },
+      reload: function (preserveId) { var m = readSafely(KEY_SONGS); if (m) took(m, preserveId); },
       /* The updatedAt storage held for this song when this tab last read or wrote it. */
       seen: function (id) { return seenAt[id]; },
+      revision: function (id) { return seenRevision[id]; },
+      peekRevision: function (id) {
+        var r = readObject(KEY_SONGS);
+        return r.ok && r.value && r.value[id] && !futureSong(r.value[id]) ? JSON.stringify(r.value[id]) : undefined;
+      },
       count: function () { return Object.keys(songs).length; },
       loadProfile: function () {
         var p = readSafely(KEY_PROFILE) || {};
@@ -369,6 +409,9 @@
   function importText(text) {
     var data;
     try { data = JSON.parse(text); } catch (e) { return { songs: [], errors: ['That file is not valid JSON.'] }; }
+    if (data && typeof data.formatVersion === 'number' && data.formatVersion > SCHEMA) {
+      return { songs: [], errors: ['This backup comes from a newer version of Songwriting House. Update the game before importing it.'] };
+    }
     var list = [];
     if (data && Array.isArray(data.songs)) list = data.songs;
     else if (data && data.song) list = [data.song];
@@ -376,6 +419,7 @@
     else return { songs: [], errors: ['That file does not look like a Songwriting House backup.'] };
     var songs = [], errors = [];
     list.forEach(function (raw, i) {
+      if (futureSong(raw)) { errors.push('Song ' + (i + 1) + ' requires a newer version of Songwriting House.'); return; }
       var s = normalizeSong(raw);
       if (s) songs.push(s); else errors.push('Song ' + (i + 1) + ' could not be read.');
     });

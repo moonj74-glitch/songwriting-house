@@ -61,15 +61,18 @@
 
     /* Another tab changed the saved songs. Never silently lose either version. */
     onOtherTab: function () {
-      var before = this.song ? this.lib.seen(this.song.id) : null;
-      this.lib.reload();
+      var before = this.song ? this.lib.revision(this.song.id) : null;
+      this.lib.reload(this.dirty && this.song ? this.song.id : null);
       var other = this.song ? this.lib.peek(this.song.id) : null;
-      // "changed since we last saw it", not "newer": after a clash both tabs settle on what storage holds
-      if (!other && this.songWasStored && before !== undefined && !this.lib.has(this.song.id)) {
+      // A future-version song is kept as raw data, never interpreted or overwritten.
+      if (this.song && this.lib.isFuture(this.song.id)) {
+        this.setSaveStatus('error');
+        UI.toast('This song was saved by a newer version. Download your current work as a backup before updating.', 'warn');
+      } else if (!other && this.songWasStored && before !== undefined && !this.lib.has(this.song.id)) {
         this.setSaveStatus('deleted');
         UI.toast('This song was deleted in another tab. Download a backup to keep the work in this tab.', 'warn');
       }
-      if (other && other.updatedAt !== before) {
+      if (other && this.lib.peekRevision(this.song.id) !== before) {
         if (!this.dirty) {
           A.stop();
           this.song = other;
@@ -78,9 +81,8 @@
           if (this.view !== 'shelf') this.refreshView();
           UI.toast('Updated with changes made in another tab.');
         } else {
-          var copy = S.duplicateSong(other);
-          copy.title = (other.title + ' (other tab)').slice(0, 80);
-          if (this.lib.save(copy)) UI.toast('"' + other.title + '" was also changed in another tab. That version is saved on your Song Shelf as "' + copy.title + '".', 'warn');
+          // Commit both versions in one library write. A failed write retains the old baseline for retry.
+          this.flushSave();
         }
       }
       if (this.view === 'shelf') this.mount('shelf');
@@ -114,7 +116,7 @@
       var parts = hash.split('/');
       var view = parts[0] || 'title';
       if (this.roomInfo(view)) { parts = ['room', view]; view = 'room'; }
-      if (view !== 'title' && !this.song) { this.mount('title'); return; }
+      if (view !== 'title' && view !== 'shelf' && !this.song) { this.mount('title'); return; }
       if (view === 'room') {
         var room = parts[1];
         if (!this.roomInfo(room)) { this.go('house'); return; }
@@ -275,6 +277,7 @@
       if (!ok && !this.warnedSaveFail && this.lib.available()) {
         this.warnedSaveFail = true;
         UI.toast(deleted ? 'This song was deleted in another tab. Download a backup to keep the work in this tab.' :
+          this.lib.lastSaveError === 'future' ? 'This song was saved by a newer version. Your edits could not replace it. Download a backup to keep your work.' :
           'Your latest changes could not be saved on this device. Use "Download backup" in the Studio to keep your song.', 'warn');
       }
       if (ok) this.warnedSaveFail = false;
@@ -630,7 +633,7 @@
         h('div', { class: 'title-actions' },
           hasSong ? h('button', { type: 'button', class: 'btn btn-primary btn-big', 'data-test': 'continue', onclick: function () { self.enter(); } }, 'Continue "' + this.song.title + '"') :
             h('button', { type: 'button', class: 'btn btn-primary btn-big', 'data-test': 'step-inside', onclick: function () { self.enter(); } }, 'Step inside'),
-          hasSong ? h('button', { type: 'button', class: 'btn', onclick: function () { self.go('shelf'); } }, 'My Songs (' + this.lib.count() + ')') : null),
+          (hasSong || this.lib.futureList().length) ? h('button', { type: 'button', class: 'btn', onclick: function () { self.go('shelf'); } }, 'My Songs (' + (this.lib.count() + this.lib.futureList().length) + ')') : null),
         h('p', { class: 'title-hint' }, 'Turn your sound on. On iPhone, also check the silent switch and volume.'),
         h('p', { class: 'title-version' }, 'Version ' + VERSION + ' · Songs are saved in this browser, on this device.'));
       var art = h('div', { class: 'title-art' });
@@ -942,7 +945,7 @@
     renderShelf: function (main) {
       var self = this;
       this.flushSave();
-      var songs = this.lib.list();
+      var songs = this.lib.list(), futureSongs = this.lib.futureList();
       var fileInput = h('input', { type: 'file', accept: '.json,application/json', class: 'sr-only', id: 'import-file', 'data-test': 'import-file' });
       fileInput.addEventListener('change', function () {
         var f = fileInput.files && fileInput.files[0];
@@ -952,12 +955,12 @@
         reader.readAsText(f);
       });
       var list = h('ul', { class: 'shelf-list' });
-      var search = songs.length >= 4 ? h('input', { type: 'search', id: 'shelf-search', class: 'text-input shelf-search', placeholder: 'Find a song by title', 'aria-label': 'Find a song by title', 'data-test': 'shelf-search' }) : null;
+      var search = songs.length + futureSongs.length >= 4 ? h('input', { type: 'search', id: 'shelf-search', class: 'text-input shelf-search', placeholder: 'Find a song by title', 'aria-label': 'Find a song by title', 'data-test': 'shelf-search' }) : null;
       if (search) search.addEventListener('input', function () {
         var q = search.value.trim().toLowerCase();
         list.querySelectorAll('.record').forEach(function (li) { li.hidden = q && li.getAttribute('data-title').indexOf(q) === -1; });
       });
-      if (!songs.length) list.appendChild(h('li', { class: 'muted' }, 'No songs yet.'));
+      if (!songs.length && !futureSongs.length) list.appendChild(h('li', { class: 'muted' }, 'No songs yet.'));
       songs.forEach(function (s) {
         var isCurrent = self.song && s.id === self.song.id;
         var hue = 0;
@@ -1021,6 +1024,15 @@
               });
             } }, 'Delete'))));
       });
+      futureSongs.forEach(function (entry) {
+        list.appendChild(h('li', { class: 'record', 'data-future-song': entry.id, 'data-title': entry.title.toLowerCase() },
+          h('div', { class: 'record-info' }, h('h2', { class: 'record-title' }, entry.title),
+            h('p', { class: 'record-meta' }, 'Saved by a newer version. Update Songwriting House to edit it.')),
+          h('div', { class: 'record-actions' },
+            h('button', { type: 'button', class: 'btn btn-small', 'data-test': 'future-download', onclick: function () {
+              UI.downloadText(S.safeFileStem(entry.title) + ' backup.json', S.exportSongs([entry.raw]));
+            } }, 'Download backup'))));
+      });
       main.appendChild(h('section', { class: 'shelf-view' },
         h('div', { class: 'shelf-head' },
           h('div', { class: 'shelf-char', html: SWH.Characters.svg('maple') }),
@@ -1030,7 +1042,7 @@
           h('button', { type: 'button', class: 'btn btn-primary', 'data-test': 'shelf-new', onclick: function () { self.promptNewSong(); } }, 'New song'),
           h('label', { class: 'btn', for: 'import-file', tabindex: '0', role: 'button', onkeydown: function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInput.click(); } } }, 'Import backup'),
           fileInput,
-          h('button', { type: 'button', class: 'btn', disabled: !songs.length, onclick: function () { UI.downloadText('Songwriting House backup.json', S.exportSongs(self.lib.list())); } }, 'Download all songs'),
+          h('button', { type: 'button', class: 'btn', disabled: !songs.length && !futureSongs.length, onclick: function () { UI.downloadText('Songwriting House backup.json', S.exportSongs(self.lib.allForExport())); } }, 'Download all songs'),
           h('button', { type: 'button', class: 'btn btn-ghost', onclick: function () { self.go('house'); } }, 'Back to the house')),
         search, list));
     },
@@ -1047,7 +1059,7 @@
         (this.lib.temporary() ? ' into this tab only.' : '.') +
         (failed ? ' ' + failed + ' could not be saved.' : '') +
         (res.errors.length ? ' ' + res.errors.length + ' could not be read.' : ''), failed || this.lib.temporary() ? 'warn' : 'good');
-      this.checkStamps();
+      if (this.song) this.checkStamps();
       if (this.view === 'shelf') this.mount('shelf');
       return written;
     }
