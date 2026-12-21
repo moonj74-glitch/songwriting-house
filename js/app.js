@@ -348,15 +348,42 @@
         actions: [
           { label: 'Keep working on this song' },
           { label: 'Back to the house', onClick: function () { self.go('house'); } },
-          { label: 'Start a Free Write song', primary: true, test: 'celebrate-freewrite', onClick: function () { self.newSong('free'); self.go('house'); } }
+          { label: 'Start a Free Write song', primary: true, test: 'celebrate-freewrite', onClick: function () { self.leaveSong(function () { self.newSong('free'); self.go('house'); }); } }
         ]
       });
     },
 
     /* ---------------- Songs ---------------- */
+    /* Edits storage refused (song deleted elsewhere, or saved by a newer version) exist only in this editor. */
+    draftRejected: function () {
+      return !!this.song && this.dirty && (this.lib.lastSaveError === 'deleted' || this.lib.lastSaveError === 'future');
+    },
+    /* Run an action that replaces the open song, unless that would drop rejected edits: then ask first. */
+    leaveSong: function (action) {
+      if (!this.song || this.flushSave() || !this.draftRejected()) { action(); return; }
+      var self = this, song = this.song;
+      UI.modal({
+        title: 'Your latest changes are not saved', character: 'maple', className: 'modal--draft',
+        body: [h('p', null, '"' + song.title + '" ' + (this.lib.lastSaveError === 'future' ? 'was saved by a newer version of Songwriting House' : 'was deleted in another tab') +
+          ', so your latest changes could not be saved on this device. They are still here in this song.'),
+          h('p', null, 'Download a backup to keep them. You can import it later from the Song Shelf.')],
+        actions: [
+          { label: 'Download backup', primary: true, test: 'draft-backup', onClick: function () {
+            UI.downloadText(S.safeFileStem(song.title) + ' backup.json', S.exportSongs([song]));
+            return true;
+          } },
+          { label: 'Stay with this song', test: 'draft-stay' },
+          { label: 'Discard my changes', danger: true, test: 'draft-discard', onClick: function () {
+            if (self.song === song) self.dirty = false;
+            action();
+          } }
+        ]
+      });
+    },
     newSong: function (mode, extra) {
       A.stop();
       if (this.song) this.flushSave();
+      if (this.draftRejected()) return null; // callers go through leaveSong; never drop the edits silently
       var s = S.createSong(Object.assign({}, extra || {}, { mode: mode === 'free' && this.profile.tutorialDone ? 'free' : 'guided' }));
       this.song = s;
       this.songWasStored = false;
@@ -372,6 +399,7 @@
     openSong: function (id) {
       A.stop();
       this.flushSave();
+      if (this.draftRejected()) return false;
       var s = this.lib.get(id);
       if (!s) { UI.toast('That song could not be opened.', 'warn'); return false; }
       this.song = s;
@@ -390,7 +418,7 @@
           title: 'Start a new song?', character: 'maple',
           body: [h('p', null, 'Your current song stays safe on the Song Shelf. The new song starts the guided tour from the Lyric Workshop.'),
             h('p', { class: 'muted' }, 'Free Write unlocks after you finish your first song.')],
-          actions: [{ label: 'Cancel' }, { label: 'Start new song', primary: true, test: 'confirm-new-song', onClick: function () { self.newSong('guided'); self.go('house'); } }]
+          actions: [{ label: 'Cancel' }, { label: 'Start new song', primary: true, test: 'confirm-new-song', onClick: function () { self.leaveSong(function () { self.newSong('guided'); self.go('house'); }); } }]
         });
         return;
       }
@@ -399,8 +427,8 @@
         body: h('p', null, 'Your current song stays safe on the Song Shelf. How would you like to write this one?'),
         actions: [
           { label: 'Cancel' },
-          { label: 'Guided tour', test: 'new-guided', onClick: function () { self.newSong('guided'); self.go('house'); } },
-          { label: 'Free Write', primary: true, test: 'new-free', onClick: function () { self.newSong('free'); self.go('house'); } }
+          { label: 'Guided tour', test: 'new-guided', onClick: function () { self.leaveSong(function () { self.newSong('guided'); self.go('house'); }); } },
+          { label: 'Free Write', primary: true, test: 'new-free', onClick: function () { self.leaveSong(function () { self.newSong('free'); self.go('house'); }); } }
         ]
       });
     },
@@ -781,14 +809,14 @@
         actions: [
           { label: 'Close' },
           { label: 'Spin again', test: 'spark-again', onClick: function (api) { api.close(); self.showSpark(); return true; } },
-          { label: 'Start a song with this spark', primary: true, test: 'spark-start', onClick: function () {
-            self.newSong('free', { topic: sp.topic.id, key: sp.key, tempo: sp.tempo, sound: { groove: sp.groove }, spark: sp.rule, title: sp.topic.name + ' Song' });
+          { label: 'Start a song with this spark', primary: true, test: 'spark-start', onClick: function () { self.leaveSong(function () {
+            if (!self.newSong('free', { topic: sp.topic.id, key: sp.key, tempo: sp.tempo, sound: { groove: sp.groove }, spark: sp.rule, title: sp.topic.name + ' Song' })) return;
             if (sp.seed !== 'none') self.commit(function (s) {
               if (sp.seed === 'chords') { s.chords.verse = sp.verse.chords.slice(); s.chords.chorus = sp.chorus.chords.slice(); s.stats.sparkChords = SWH.Stamps.sparkKey(s); }
               else s.melody.verse[0] = M.cloneBar(sp.hook.bar);
             });
             self.go('house');
-          } }
+          }); } }
         ]
       });
     },
@@ -973,19 +1001,19 @@
             isCurrent ? h('p', { class: 'record-now' }, 'Open now') : null),
           h('div', { class: 'record-actions' },
             h('button', { type: 'button', class: 'btn btn-primary btn-small', 'data-test': 'open-song', onclick: function () {
-              if (self.openSong(s.id)) { UI.toast('Opened "' + s.title + '".'); self.go(S.progress(s) === 5 ? 'room/studio' : 'house'); }
+              self.leaveSong(function () { if (self.openSong(s.id)) { UI.toast('Opened "' + s.title + '".'); self.go(S.progress(s) === 5 ? 'room/studio' : 'house'); } });
             } }, isCurrent ? 'Continue' : 'Open'),
             S.roomUnlocked(s, 'studio') ? h('button', { type: 'button', class: 'btn btn-small', 'data-test': 'concert-song', 'aria-label': 'Concert: open "' + s.title + '" on the sing-along stage', onclick: function () {
-              if (self.openSong(s.id)) { self.pendingStage = true; self.go('room/studio'); }
+              self.leaveSong(function () { if (self.openSong(s.id)) { self.pendingStage = true; self.go('room/studio'); } });
             } }, 'Concert') : null,
-            S.roomUnlocked(s, 'studio') ? h('button', { type: 'button', class: 'btn btn-small', 'data-test': 'remix-song', 'aria-label': 'Remix: make a copy of "' + s.title + '" to change, and compare it with the original', onclick: function () {
+            S.roomUnlocked(s, 'studio') ? h('button', { type: 'button', class: 'btn btn-small', 'data-test': 'remix-song', 'aria-label': 'Remix: make a copy of "' + s.title + '" to change, and compare it with the original', onclick: function () { self.leaveSong(function () {
               var copy = S.duplicateSong(s);
               copy.title = (s.title + ' (remix)').slice(0, 80);
               self.lib.save(copy);
               // shortcut: the remix-to-original link lives only for this visit, so the save format stays the same
               (self.remixOf = self.remixOf || {})[copy.id] = s.id;
               if (self.openSong(copy.id)) { UI.toast('Made "' + copy.title + '". The original stays exactly as it was.', 'good'); self.go('room/studio'); }
-            } }, 'Remix') : null,
+            }); } }, 'Remix') : null,
             h('button', { type: 'button', class: 'btn btn-small', 'data-test': 'rename-song', onclick: function () {
               if (isCurrent) { self.renameSong(); return; }
               var input = h('input', { type: 'text', class: 'text-input', maxlength: '80', value: s.title, 'aria-label': 'Song title' });
