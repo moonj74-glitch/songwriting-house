@@ -603,3 +603,101 @@ test('bridge melody and chords count for adventures only when the bridge is in t
   s.arrangement = ['verse1', 'chorus', 'bridge', 'chorus'];
   assert.deepEqual(AD.explored(s).filter((id) => id === 'home' || id === 'breath').sort(), ['breath', 'home']);
 });
+
+test('a newer-schema song is read-only and remains exact in the downloadable library', () => {
+  const mem = S.memoryStorage();
+  const future = {...S.createSong({title:'Synthetic future'}), id:'sfuture_test', schema:9, futureField:{nested:['preserve']}};
+  mem.setItem(S.KEY_SONGS, JSON.stringify({[future.id]:future}));
+  const lib = S.makeLibrary(mem);
+  assert.equal(lib.get(future.id),null);
+  assert.equal(lib.peek(future.id),null);
+  assert.equal(lib.isFuture(future.id),true);
+  assert.equal(lib.count(),0);
+  assert.deepEqual(lib.futureList()[0].raw,future);
+  assert.equal(lib.save({...S.createSong({title:'Old client'}),id:future.id},true),false);
+  assert.equal(lib.lastSaveError,'future');
+  assert.equal(lib.remove(future.id),false);
+  assert.equal(lib.importSong(future),false);
+  const all = JSON.parse(S.exportSongs(lib.allForExport()));
+  assert.deepEqual(all.songs,[future]);
+  assert.deepEqual(JSON.parse(mem.getItem(S.KEY_SONGS))[future.id],future);
+  const newerBackup = S.importText(JSON.stringify({format:'swh-songs',formatVersion:9,songs:[future]}));
+  assert.equal(newerBackup.songs.length,0);
+  assert.match(newerBackup.errors[0],/newer version/);
+  const mixed = S.importText(JSON.stringify({songs:[S.createSong(),future]}));
+  assert.equal(mixed.songs.length,1);
+  assert.equal(mixed.errors.length,1);
+});
+
+test('same-timestamp divergent versions are saved together', () => {
+  const mem = S.memoryStorage();
+  const original = {...S.createSong(),id:'sconflict_test',updatedAt:1000};
+  mem.setItem(S.KEY_SONGS,JSON.stringify({[original.id]:original}));
+  const a=S.makeLibrary(mem),b=S.makeLibrary(mem);
+  const x=a.get(original.id),y=b.get(original.id);
+  x.lyrics.verse1[0]='A first draft'; y.lyrics.verse1[0]='B second draft';
+  x.updatedAt=y.updatedAt=1000;
+  assert.equal(a.save(x,true),true);
+  assert.equal(b.save(y,true),true);
+  const stored=Object.values(JSON.parse(mem.getItem(S.KEY_SONGS)));
+  assert.equal(stored.length,2);
+  assert.deepEqual(stored.map(s=>s.lyrics.verse1[0]).sort(),['A first draft','B second draft']);
+});
+
+test('a dirty refresh and a failed conflict write retain the editor baseline for retry', () => {
+  const mem=S.memoryStorage();
+  const original={...S.createSong(),id:'sretry_test',updatedAt:1000};
+  mem.setItem(S.KEY_SONGS,JSON.stringify({[original.id]:original}));
+  let reject=false;
+  const wrapped={getItem:k=>mem.getItem(k),removeItem:k=>mem.removeItem(k),setItem(k,v){if(reject&&k===S.KEY_SONGS)throw Error('simulated quota');mem.setItem(k,v)}};
+  const a=S.makeLibrary(mem),b=S.makeLibrary(wrapped);
+  const x=a.get(original.id),y=b.get(original.id);
+  x.lyrics.verse1[0]='other tab';y.lyrics.verse1[0]='local dirty edit';
+  assert.equal(a.save(x,true),true);
+  const revision=b.revision(original.id);
+  b.reload(original.id);
+  assert.equal(b.revision(original.id),revision);
+  assert.notEqual(b.peekRevision(original.id),revision);
+  reject=true;
+  assert.equal(b.save(y,true),false);
+  assert.equal(b.revision(original.id),revision);
+  assert.equal(JSON.parse(mem.getItem(S.KEY_SONGS))[original.id].lyrics.verse1[0],'other tab');
+  reject=false;
+  assert.equal(b.save(y,true),true);
+  assert.deepEqual(Object.values(JSON.parse(mem.getItem(S.KEY_SONGS))).map(s=>s.lyrics.verse1[0]).sort(),['local dirty edit','other tab']);
+});
+
+test('UT C7: a stored song whose id does not match its storage key can still be edited and saved', () => {
+  for (const [key, id] of [['sOldKey01', 'sRealId02'], ['sKey0003', 'ab']]) {
+    const mem = S.memoryStorage();
+    mem.setItem(S.KEY_SONGS, JSON.stringify({ [key]: { ...S.createSong({ title: 'Kept' }), id } }));
+    const lib = S.makeLibrary(mem);
+    assert.equal(lib.count(), 1);
+    const song = lib.list()[0];
+    song.title = 'Kept (edited)';
+    assert.equal(lib.save(lib.get(song.id) && Object.assign(lib.get(song.id), { title: 'Kept (edited)' })), true, `save refused (${lib.lastSaveError}) for key ${key}, id ${id}`);
+    const stored = JSON.parse(mem.getItem(S.KEY_SONGS));
+    assert.deepEqual(Object.keys(stored), [key], 'no second copy under a new key');
+    assert.equal(stored[key].title, 'Kept (edited)');
+    assert.equal(lib.count(), 1, 'song stays on the shelf');
+  }
+});
+
+test('numeric-string schemas stay read-only in a mixed backup', () => {
+  const mem = S.memoryStorage(), newer = {...S.createSong(),schema:'9',extra:{music:123}};
+  mem.setItem(S.KEY_SONGS, JSON.stringify({[newer.id]:newer}));
+  const lib = S.makeLibrary(mem);
+  assert.equal(lib.get(newer.id), null);
+  const dump = JSON.parse(S.exportSongs([S.createSong(),...lib.allForExport()]));
+  assert.equal(dump.formatVersion,9);
+  assert.deepEqual(dump.songs[1],newer);
+  assert.equal(S.importText(JSON.stringify(dump)).songs.length,0);
+});
+test('changing key order alone is not a second edit', () => {
+  const mem=S.memoryStorage(),lib=S.makeLibrary(mem),song=S.createSong();
+  lib.save(song);
+  const map=JSON.parse(mem.getItem(S.KEY_SONGS));
+  map[song.id]=Object.fromEntries(Object.entries(map[song.id]).reverse());
+  mem.setItem(S.KEY_SONGS,JSON.stringify(map));
+  assert.ok(lib.save(song)); assert.equal(lib.count(),1);
+});
