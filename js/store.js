@@ -58,6 +58,15 @@
   function futureSong(raw) {
     return !!(raw && typeof raw === 'object' && newerVersion(raw.schema));
   }
+  /* What a stored record says, regardless of the order its fields were written in. */
+  function revisionOf(value) {
+    return JSON.stringify(value, function (key, record) {
+      if (!record || typeof record !== 'object' || Array.isArray(record)) return record;
+      var sorted = Object.create(null);
+      Object.keys(record).sort().forEach(function (k) { sorted[k] = record[k]; });
+      return sorted;
+    });
+  }
   // A numeric string ("3") from another writer still counts, so its data is kept rather than downgraded.
   function newerVersion(v) { return (typeof v === 'number' || typeof v === 'string') && Number(v) > SCHEMA; }
   /* storedKey: the key this record lives under in storage. It is the song's identity, whatever its id field says. */
@@ -238,7 +247,7 @@
         if (s) {
           songs[s.id] = s;
           seenAt[s.id] = s.updatedAt;
-          seenRevision[s.id] = JSON.stringify(raw);
+          seenRevision[s.id] = revisionOf(raw);
         }
       });
       // A dirty editor must retain its own baseline even as the shelf refreshes. So must every unsaved song.
@@ -306,7 +315,7 @@
           if (futureSong(map[copy.id])) { self.lastSaveError = 'future'; return false; }
           var there = map[copy.id] && normalizeSong(map[copy.id], copy.id);
           // Timestamps can be identical. Compare the stored record, not its clock.
-          if (there && revision !== undefined && JSON.stringify(map[copy.id]) !== revision) {
+          if (there && revision !== undefined && revisionOf(map[copy.id]) !== revision) {
             var kept = duplicateSong(there);
             kept.title = (there.title + ' (other tab)').slice(0, 80);
             map[kept.id] = kept;
@@ -373,7 +382,7 @@
       revision: function (id) { return seenRevision[id]; },
       peekRevision: function (id) {
         var r = readObject(KEY_SONGS);
-        return r.ok && r.value && r.value[id] && !futureSong(r.value[id]) ? JSON.stringify(r.value[id]) : undefined;
+        return r.ok && r.value && r.value[id] && !futureSong(r.value[id]) ? revisionOf(r.value[id]) : undefined;
       },
       count: function () { return Object.keys(songs).length; },
       loadProfile: function () {

@@ -667,7 +667,7 @@ test('a dirty refresh and a failed conflict write retain the editor baseline for
   assert.deepEqual(Object.values(JSON.parse(mem.getItem(S.KEY_SONGS))).map(s=>s.lyrics.verse1[0]).sort(),['local dirty edit','other tab']);
 });
 
-test('residuals: numeric-string newer schema is preserved; mixed v2 wrapper round-trip; reordered record keeps both', () => {
+test('residuals: numeric-string newer schema is preserved; mixed v2 wrapper round-trip', () => {
   const mem = S.memoryStorage();
   const strFuture = {...S.createSong({title:'Synthetic string future'}), id:'sstrfuture', schema:'3', futureField:{keep:true}};
   const legacy = {...S.createSong({title:'Synthetic legacy'}), id:'slegacy_str', schema:'1'};
@@ -684,18 +684,6 @@ test('residuals: numeric-string newer schema is preserved; mixed v2 wrapper roun
   const back = S.importText(S.exportSongs(lib.allForExport()));
   assert.equal(back.songs.length, 2);
   assert.equal(back.errors.length, 1);
-  // Same content stored with a different key order is treated as a change: both versions are kept, nothing lost.
-  const mem2 = S.memoryStorage();
-  const orig = {...S.createSong(), id:'sorder_test'};
-  mem2.setItem(S.KEY_SONGS, JSON.stringify({[orig.id]:orig}));
-  const lib2 = S.makeLibrary(mem2);
-  const draft = lib2.get(orig.id); draft.lyrics.verse1[0] = 'draft';
-  const reordered = Object.fromEntries(Object.entries(orig).reverse());
-  mem2.setItem(S.KEY_SONGS, JSON.stringify({[orig.id]:reordered}));
-  assert.equal(lib2.save(draft, true), true);
-  const after = Object.values(JSON.parse(mem2.getItem(S.KEY_SONGS)));
-  assert.equal(after.length, 2);
-  assert.ok(after.some(s => s.lyrics.verse1[0] === 'draft'));
 });
 
 /* ---------- Song identity: the storage key is the song, whatever its id field says ---------- */
@@ -780,4 +768,13 @@ test('deleting a waiting song forgets it', () => {
   const a = S.createSong({ title: 'A' }); lib.save(a); st.full(true); lib.save(lib.get(a.id), true); st.full(false);
   assert.equal(lib.remove(a.id), true);
   assert.equal(lib.hasUnsaved(), false); lib.reload(); assert.equal(lib.count(), 0);
+});
+
+test('changing key order alone is not a second edit', () => {
+  const mem=S.memoryStorage(),lib=S.makeLibrary(mem),song=S.createSong();
+  lib.save(song);
+  const map=JSON.parse(mem.getItem(S.KEY_SONGS));
+  map[song.id]=Object.fromEntries(Object.entries(map[song.id]).reverse());
+  mem.setItem(S.KEY_SONGS,JSON.stringify(map));
+  assert.ok(lib.save(song)); assert.equal(lib.count(),1);
 });
