@@ -666,3 +666,34 @@ test('a dirty refresh and a failed conflict write retain the editor baseline for
   assert.equal(b.save(y,true),true);
   assert.deepEqual(Object.values(JSON.parse(mem.getItem(S.KEY_SONGS))).map(s=>s.lyrics.verse1[0]).sort(),['local dirty edit','other tab']);
 });
+
+test('residuals: numeric-string newer schema is preserved; mixed v2 wrapper round-trip; reordered record keeps both', () => {
+  const mem = S.memoryStorage();
+  const strFuture = {...S.createSong({title:'Synthetic string future'}), id:'sstrfuture', schema:'3', futureField:{keep:true}};
+  const legacy = {...S.createSong({title:'Synthetic legacy'}), id:'slegacy_str', schema:'1'};
+  const noSchema = {...S.createSong({title:'Synthetic no schema'}), id:'snoschema'}; delete noSchema.schema;
+  mem.setItem(S.KEY_SONGS, JSON.stringify({[strFuture.id]:strFuture,[legacy.id]:legacy,[noSchema.id]:noSchema}));
+  const lib = S.makeLibrary(mem);
+  assert.equal(lib.isFuture(strFuture.id), true);
+  assert.equal(lib.count(), 2); // older saves still open
+  assert.equal(lib.save({...S.createSong(), id:strFuture.id}, true), false);
+  assert.equal(lib.lastSaveError, 'future');
+  assert.deepEqual(JSON.parse(mem.getItem(S.KEY_SONGS))[strFuture.id], strFuture);
+  assert.match(S.importText(JSON.stringify({formatVersion:'9', songs:[]})).errors[0], /newer version/);
+  // "Download all songs" writes a formatVersion 2 wrapper that may hold newer records: current songs still import.
+  const back = S.importText(S.exportSongs(lib.allForExport()));
+  assert.equal(back.songs.length, 2);
+  assert.equal(back.errors.length, 1);
+  // Same content stored with a different key order is treated as a change: both versions are kept, nothing lost.
+  const mem2 = S.memoryStorage();
+  const orig = {...S.createSong(), id:'sorder_test'};
+  mem2.setItem(S.KEY_SONGS, JSON.stringify({[orig.id]:orig}));
+  const lib2 = S.makeLibrary(mem2);
+  const draft = lib2.get(orig.id); draft.lyrics.verse1[0] = 'draft';
+  const reordered = Object.fromEntries(Object.entries(orig).reverse());
+  mem2.setItem(S.KEY_SONGS, JSON.stringify({[orig.id]:reordered}));
+  assert.equal(lib2.save(draft, true), true);
+  const after = Object.values(JSON.parse(mem2.getItem(S.KEY_SONGS)));
+  assert.equal(after.length, 2);
+  assert.ok(after.some(s => s.lyrics.verse1[0] === 'draft'));
+});

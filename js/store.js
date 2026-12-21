@@ -56,8 +56,10 @@
   }
 
   function futureSong(raw) {
-    return !!(raw && typeof raw === 'object' && typeof raw.schema === 'number' && raw.schema > SCHEMA);
+    return !!(raw && typeof raw === 'object' && newerVersion(raw.schema));
   }
+  // A numeric string ("3") from another writer still counts, so its data is kept rather than downgraded.
+  function newerVersion(v) { return (typeof v === 'number' || typeof v === 'string') && Number(v) > SCHEMA; }
   function normalizeSong(raw) {
     if (!raw || typeof raw !== 'object' || futureSong(raw)) return null;
     var s = createSong();
@@ -409,7 +411,7 @@
   function importText(text) {
     var data;
     try { data = JSON.parse(text); } catch (e) { return { songs: [], errors: ['That file is not valid JSON.'] }; }
-    if (data && typeof data.formatVersion === 'number' && data.formatVersion > SCHEMA) {
+    if (data && newerVersion(data.formatVersion)) {
       return { songs: [], errors: ['This backup comes from a newer version of Songwriting House. Update the game before importing it.'] };
     }
     var list = [];
