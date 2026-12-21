@@ -787,3 +787,101 @@ test('a backup with one song from a newer version brings in the others and says 
   assert.equal(r.errors.length, 1);
   assert.match(r.errors[0], /Song 2 needs a newer version.*Keep this backup file/);
 });
+
+test('own-key safety: direct save with reserved id "__proto__" really stores and reloads', () => {
+  const storage = S.memoryStorage();
+  const lib = S.makeLibrary(storage);
+  const s = S.createSong({ title: 'Synthetic reserved id' });
+  s.id = '__proto__';
+  assert.equal(lib.save(s), true);            // no false saved message
+  assert.equal(lib.count(), 1);
+  assert.equal(lib.has('__proto__'), true);
+  const stored = JSON.parse(storage.getItem(S.KEY_SONGS));
+  assert.equal(Object.prototype.hasOwnProperty.call(stored, '__proto__'), true);
+  assert.equal(stored['__proto__'].title, 'Synthetic reserved id');
+  assert.equal({}.polluted, undefined);        // no prototype pollution anywhere
+  const lib2 = S.makeLibrary(storage);         // reload
+  assert.equal(lib2.count(), 1);
+  assert.equal(lib2.get('__proto__').title, 'Synthetic reserved id');
+  assert.equal(lib2.peek('__proto__').id, '__proto__');
+  assert.equal(typeof lib2.peekRevision('__proto__'), 'string');
+  // a normal song saved afterwards must not disturb the reserved-id record
+  const other = S.createSong({ title: 'Ordinary' });
+  assert.equal(lib2.save(other), true);
+  const lib3 = S.makeLibrary(storage);
+  assert.equal(lib3.count(), 2);
+  assert.equal(lib3.get('__proto__').title, 'Synthetic reserved id');
+  assert.equal(lib3.get(other.id).title, 'Ordinary');
+});
+
+test('own-key safety: import and stored foreign "__proto__" record are preserved', () => {
+  const storage = S.memoryStorage();
+  // simulate another writer whose JSON literally has an own "__proto__" key
+  const foreign = S.createSong({ title: 'Foreign reserved' });
+  foreign.id = '__proto__';
+  // an object literal would set the prototype; write the JSON text so the key is a real own key
+  storage.setItem(S.KEY_SONGS, '{"__proto__":' + JSON.stringify(foreign) + '}');
+  const lib = S.makeLibrary(storage);
+  assert.equal(lib.count(), 1);
+  assert.equal(lib.get('__proto__').title, 'Foreign reserved');
+  // import of a song whose id is reserved remaps to a fresh uid, not lost
+  const incoming = S.createSong({ title: 'Imported reserved' });
+  incoming.id = '__proto__';
+  // force collision: import while "__proto__" already stored
+  assert.equal(lib.importSong(incoming), true);
+  assert.equal(lib.count(), 2);
+  const ids = lib.list().map((s) => s.id);
+  assert.equal(ids.filter((x) => x === '__proto__').length, 1);
+  assert.ok(ids.some((x) => x !== '__proto__'));
+  const reloaded = S.makeLibrary(storage);
+  assert.equal(reloaded.count(), 2);
+  assert.equal(reloaded.get('__proto__').title, 'Foreign reserved');
+  assert.equal({}.polluted, undefined);
+});
+
+test('own-key safety: remove and peek never touch the prototype', () => {
+  const storage = S.memoryStorage();
+  const lib = S.makeLibrary(storage);
+  assert.equal(lib.peek('__proto__'), null);   // was Object.prototype before
+  assert.equal(lib.peekRevision('constructor'), undefined);
+  const s = S.createSong({ title: 'Del reserved' });
+  s.id = 'constructor';
+  assert.equal(lib.save(s), true);
+  assert.equal(lib.count(), 1);
+  assert.equal(S.makeLibrary(storage).get('constructor').title, 'Del reserved');
+  assert.equal(lib.remove('constructor'), true);
+  assert.equal(S.makeLibrary(storage).count(), 0);
+  assert.equal({}.polluted, undefined);
+});
+
+test('chord normalizer rejects inherited names, keeps genuine chords', () => {
+  assert.equal(M.hasChord('C'), true);
+  assert.equal(M.hasChord('constructor'), false);
+  assert.equal(M.hasChord('toString'), false);
+  assert.equal(M.hasChord('__proto__'), false);
+  assert.equal(M.hasChord('hasOwnProperty'), false);
+  assert.equal(M.hasChord('bogus'), false);
+  assert.equal(M.chordDisplay('constructor'), '');
+  assert.equal(M.chordLabel('toString'), '');
+  assert.deepEqual(M.voiceChord('__proto__'), []);
+  assert.equal(M.bassNote('constructor'), null);
+  assert.deepEqual(M.chordToneDegrees('toString'), []);
+  assert.equal(M.brightness(['constructor', 'C']), 1); // only the genuine chord counts
+  const raw = S.createSong({ title: 'Chord check' });
+  raw.chords = { verse: ['constructor', 'C', '__proto__', 'toString'], chorus: ['Dm', 'bogus', null, 'G'], bridge: ['E', 'Fm', 'Bb', 'Am'] };
+  const n = S.normalizeSong(raw, 'chordtest1');
+  assert.deepEqual(n.chords.verse, [null, 'C', null, null]);
+  assert.deepEqual(n.chords.chorus, ['Dm', null, null, 'G']);
+  assert.deepEqual(n.chords.bridge, ['E', 'Fm', 'Bb', 'Am']);
+  // round-trip through storage keeps the same verdict
+  const storage = S.memoryStorage();
+  const lib = S.makeLibrary(storage);
+  raw.id = 'chordtest1';
+  assert.equal(lib.save(raw), true);
+  const back = S.makeLibrary(storage).get('chordtest1');
+  assert.deepEqual(back.chords.verse, [null, 'C', null, null]);
+  // importText path applies the same normalizer
+  const imp = S.importText(JSON.stringify({ format: 'swh-songs', formatVersion: 2, songs: [raw] }));
+  assert.equal(imp.songs.length, 1);
+  assert.deepEqual(imp.songs[0].chords.verse, [null, 'C', null, null]);
+});

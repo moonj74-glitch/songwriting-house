@@ -94,6 +94,13 @@
   };
   var CHORD_ORDER = ['C', 'Dm', 'Em', 'F', 'G', 'Am', 'E', 'Bb', 'D', 'Fm'];
 
+  /* Own-key-safe chord lookup: inherited names (constructor, toString, __proto__)
+     are never chords. Every validation of stored or user chord names goes through here. */
+  function hasChord(name) {
+    return typeof name === 'string' && Object.prototype.hasOwnProperty.call(CHORDS, name);
+  }
+  function chordInfo(name) { return hasChord(name) ? CHORDS[name] : null; }
+
   /* What writers often play next (descriptive, never a rule). */
   var NEXT = {
     C: ['F', 'G', 'Am'], Dm: ['G', 'F', 'Am'], Em: ['Am', 'F'], F: ['G', 'C', 'Dm'], G: ['C', 'Am', 'Em'],
@@ -101,14 +108,14 @@
   };
 
   function chordDisplay(name, key) {
-    var c = CHORDS[name];
+    var c = chordInfo(name);
     if (!c) return '';
     var root = keyInfo(key).scale[c.deg];
     if (c.acc === -1) root = flatten(root);
     return pretty(root) + (c.quality === 'minor' ? 'm' : '');
   }
   function chordLabel(name, key) {
-    var c = CHORDS[name];
+    var c = chordInfo(name);
     if (!c) return '';
     var root = keyInfo(key).scale[c.deg];
     if (c.acc === -1) root = flatten(root);
@@ -117,19 +124,19 @@
 
   /* Close voicing between E3 (52) and D#4 (63) in C, so changes move smoothly. */
   function voiceChord(name) {
-    var c = CHORDS[name];
+    var c = chordInfo(name);
     if (!c) return [];
     return c.pcs.map(function (pc) { return 52 + (((pc - 52) % 12) + 12) % 12; })
       .sort(function (a, b) { return a - b; });
   }
   /* Bass root between G2 (43) and F#3 (54) in C. */
   function bassNote(name) {
-    var c = CHORDS[name];
+    var c = chordInfo(name);
     if (!c) return null;
     return 43 + (((c.root - 43) % 12) + 12) % 12;
   }
   function chordToneDegrees(name) {
-    var c = CHORDS[name];
+    var c = chordInfo(name);
     if (!c) return [];
     var out = [];
     for (var d = 0; d < ROWS; d++) if (c.pcs.indexOf(degreeToMidi(d) % 12) !== -1) out.push(d);
@@ -159,14 +166,14 @@
   ];
 
   function brightness(chords) {
-    var filled = (chords || []).filter(function (c) { return CHORDS[c]; });
+    var filled = (chords || []).filter(hasChord);
     if (!filled.length) return 0.5;
     var major = filled.filter(function (c) { return CHORDS[c].quality === 'major'; }).length;
     return major / filled.length;
   }
 
   function describeProgression(chords, key) {
-    var filled = (chords || []).filter(function (c) { return CHORDS[c]; });
+    var filled = (chords || []).filter(hasChord);
     if (!filled.length) return 'Empty pot. Pick some chords to taste.';
     var minor = filled.filter(function (c) { return CHORDS[c].quality === 'minor'; }).length;
     var r = minor / filled.length;
@@ -394,7 +401,7 @@
     for (var d = 0; d < ROWS; d++) all.push(d);
     return [0, 1, 2, 3].map(function (b) {
       var rhythm = sketchRhythm((syllables && syllables[b]) || opts.defaultNotes || 4, rnd);
-      var tones = chords && chords[b] && CHORDS[chords[b]] ? chordToneDegrees(chords[b]) : all;
+      var tones = chords && hasChord(chords[b]) ? chordToneDegrees(chords[b]) : all;
       if (!tones.length) tones = all;
       return rhythm.map(function (r, i) {
         var p;
@@ -571,7 +578,7 @@
           });
         }
         var ch = chords[bar];
-        if (ch && CHORDS[ch]) {
+        if (hasChord(ch)) {
           if (seg.chordsOn !== false) chordEvents(ch, barBeat, sound.chords, events, off);
           if (seg.bassOn !== false && sound.bass) {
             var bn = bassNote(ch) + off;
@@ -655,7 +662,7 @@
     keyInfo: keyInfo, keyLabel: keyLabel, pretty: pretty,
     degreeToMidi: degreeToMidi, midiToFreq: midiToFreq, degreeName: degreeName, degreeLetter: degreeLetter,
     degreeColor: degreeColor, chordDisplay: chordDisplay, chordLabel: chordLabel, voiceChord: voiceChord, bassNote: bassNote,
-    chordToneDegrees: chordToneDegrees, brightness: brightness, describeProgression: describeProgression,
+    chordToneDegrees: chordToneDegrees, hasChord: hasChord, chordInfo: chordInfo, brightness: brightness, describeProgression: describeProgression,
     placeNote: placeNote, setPitch: setPitch, resizeNote: resizeNote, moveNote: moveNote, deleteNote: deleteNote, shiftMelody: shiftMelody,
     normalizeBar: normalizeBar, cloneBar: cloneBar, countNotes: countNotes, melodyStats: melodyStats,
     landsOnChordTone: landsOnChordTone, melodyShape: melodyShape, sketchMelody: sketchMelody, sketchRhythm: sketchRhythm, makeRng: makeRng,

@@ -69,6 +69,13 @@
   }
   // A numeric string ("3") from another writer still counts, so its data is kept rather than downgraded.
   function newerVersion(v) { return (typeof v === 'number' || typeof v === 'string') && Number(v) > SCHEMA; }
+  /* Copy a parsed object into a null-prototype map so reserved keys ("__proto__",
+     "constructor", ...) are stored as ordinary own keys and never touch a prototype. */
+  function safeMap(obj) {
+    var m = Object.create(null);
+    Object.keys(obj || {}).forEach(function (k) { m[k] = obj[k]; });
+    return m;
+  }
   /* storedKey: the key this record lives under in storage. It is the song's identity, whatever its id field says. */
   function normalizeSong(raw, storedKey) {
     if (!raw || typeof raw !== 'object' || futureSong(raw)) return null;
@@ -108,7 +115,7 @@
     var ch = raw.chords || {};
     MELODY_KEYS.forEach(function (k) {
       var list = Array.isArray(ch[k]) ? ch[k] : [];
-      s.chords[k] = [0, 1, 2, 3].map(function (i) { return Music.CHORDS[list[i]] ? list[i] : null; });
+      s.chords[k] = [0, 1, 2, 3].map(function (i) { return Music.hasChord(list[i]) ? list[i] : null; });
     });
     if (Array.isArray(raw.arrangement)) {
       var arr = raw.arrangement.map(function (b) { return b === 'break' ? 'brk' : b; })
@@ -271,6 +278,7 @@
       if (!available || health.blocked) return false;
       var map = readSafely(KEY_SONGS);
       if (!map) return false;
+      map = safeMap(map); // reserved ids stay own keys through the write
       if (change(map) === false) return false;
       if (!writeJSON(KEY_SONGS, map)) return false;
       took(map);
@@ -374,7 +382,8 @@
       /* What storage holds for one song right now (another tab may have changed it). */
       peek: function (id) {
         var r = readObject(KEY_SONGS);
-        return r.ok && r.value && r.value[id] ? normalizeSong(r.value[id], id) : null;
+        return r.ok && r.value && Object.prototype.hasOwnProperty.call(r.value, id) && r.value[id]
+          ? normalizeSong(r.value[id], id) : null;
       },
       reload: function (preserveId) { var m = readSafely(KEY_SONGS); if (m) took(m, preserveId); },
       /* The updatedAt storage held for this song when this tab last read or wrote it. */
@@ -382,7 +391,8 @@
       revision: function (id) { return seenRevision[id]; },
       peekRevision: function (id) {
         var r = readObject(KEY_SONGS);
-        return r.ok && r.value && r.value[id] && !futureSong(r.value[id]) ? revisionOf(r.value[id]) : undefined;
+        return r.ok && r.value && Object.prototype.hasOwnProperty.call(r.value, id) && r.value[id] && !futureSong(r.value[id])
+          ? revisionOf(r.value[id]) : undefined;
       },
       count: function () { return Object.keys(songs).length; },
       loadProfile: function () {
