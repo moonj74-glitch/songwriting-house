@@ -20,6 +20,7 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '
 function resolve(url) {
   let u;
   try { u = decodeURIComponent(String(url).split('?')[0]); } catch (e) { return null; }
+  if (u.includes('\\')) return null; // a separator on Windows; never part of a real file name here
   const file = path.join(ROOT, u === '/' ? 'songwriting-house.html' : u);
   return file.startsWith(ROOT + path.sep) ? file : null;
 }

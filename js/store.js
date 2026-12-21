@@ -60,10 +60,11 @@
   }
   // A numeric string ("3") from another writer still counts, so its data is kept rather than downgraded.
   function newerVersion(v) { return (typeof v === 'number' || typeof v === 'string') && Number(v) > SCHEMA; }
-  function normalizeSong(raw) {
+  /* storedKey: the key this record lives under in storage. It is the song's identity, whatever its id field says. */
+  function normalizeSong(raw, storedKey) {
     if (!raw || typeof raw !== 'object' || futureSong(raw)) return null;
     var s = createSong();
-    s.id = typeof raw.id === 'string' && /^[A-Za-z0-9_-]{4,40}$/.test(raw.id) ? raw.id : uid();
+    s.id = storedKey ? storedKey : typeof raw.id === 'string' && /^[A-Za-z0-9_-]{4,40}$/.test(raw.id) ? raw.id : uid();
     s.title = str(raw.title, 80).trim() || 'Untitled Song';
     s.writer = str(raw.writer, 80);
     s.mode = raw.mode === 'free' ? 'free' : 'guided';
@@ -127,7 +128,7 @@
     return s;
   }
 
-  function cloneSong(song) { return normalizeSong(JSON.parse(JSON.stringify(song))); }
+  function cloneSong(song) { return normalizeSong(JSON.parse(JSON.stringify(song)), song.id); }
 
   function duplicateSong(song) {
     var c = cloneSong(song);
@@ -222,8 +223,10 @@
     }
 
     var songs = {}, seenAt = {}, seenRevision = {}, future = {};
+    // Songs whose newest edits storage refused (for example, it is full). Another tab's change must not drop them.
+    var unsaved = Object.create(null);
     function took(map, preserveId) {
-      var priorTime = seenAt[preserveId], priorRevision = seenRevision[preserveId];
+      var priorAt = seenAt, priorRevisions = seenRevision;
       songs = Object.create(null);
       seenAt = Object.create(null);
       seenRevision = Object.create(null);
@@ -231,18 +234,26 @@
       Object.keys(map || {}).forEach(function (id) {
         var raw = map[id];
         if (futureSong(raw)) { future[id] = raw; return; }
-        var s = normalizeSong(raw);
+        var s = normalizeSong(raw, id);
         if (s) {
           songs[s.id] = s;
           seenAt[s.id] = s.updatedAt;
           seenRevision[s.id] = JSON.stringify(raw);
         }
       });
-      // A dirty editor must retain its own baseline even as the shelf refreshes.
-      if (preserveId && priorRevision !== undefined && songs[preserveId]) {
-        seenAt[preserveId] = priorTime;
-        seenRevision[preserveId] = priorRevision;
+      // A dirty editor must retain its own baseline even as the shelf refreshes. So must every unsaved song.
+      function keepBaseline(id) {
+        if (id && priorRevisions[id] !== undefined && songs[id]) {
+          seenAt[id] = priorAt[id];
+          seenRevision[id] = priorRevisions[id];
+        }
       }
+      keepBaseline(preserveId);
+      Object.keys(unsaved).forEach(function (id) {
+        if (future[id]) return;
+        keepBaseline(id);
+        songs[id] = unsaved[id];
+      });
     }
     took(readSafely(KEY_SONGS) || {});
 
@@ -283,8 +294,9 @@
         this.lastKept = null;
         this.lastSaveError = null;
         if (futureSong(song)) { this.lastSaveError = 'future'; return false; }
-        var copy = normalizeSong(JSON.parse(JSON.stringify(song)));
+        var copy = cloneSong(song);
         if (!copy) return false;
+        delete unsaved[copy.id];
         var known = seenAt[copy.id], revision = seenRevision[copy.id];
         var ok = update(function (map) {
           if ((expectedExisting || known !== undefined) && !Object.prototype.hasOwnProperty.call(map, copy.id)) {
@@ -292,7 +304,7 @@
             return false;
           }
           if (futureSong(map[copy.id])) { self.lastSaveError = 'future'; return false; }
-          var there = map[copy.id] && normalizeSong(map[copy.id]);
+          var there = map[copy.id] && normalizeSong(map[copy.id], copy.id);
           // Timestamps can be identical. Compare the stored record, not its clock.
           if (there && revision !== undefined && JSON.stringify(map[copy.id]) !== revision) {
             var kept = duplicateSong(there);
@@ -309,7 +321,7 @@
           else {
             var previous = songs[copy.id];
             if (!previous || !previous.flags.saved) copy.flags.saved = false;
-            songs[copy.id] = copy;
+            songs[copy.id] = unsaved[copy.id] = copy;
           }
         }
         return ok;
@@ -327,16 +339,33 @@
           map[copy.id] = copy;
         });
       },
+      /* Edits that storage refused and that exist only in this tab. */
+      isUnsaved: function (id) { return !!unsaved[id]; },
+      hasUnsaved: function () { return Object.keys(unsaved).length > 0; },
+      /* Storage may have room again: try each waiting song once. Returns how many are still waiting. */
+      retryUnsaved: function () {
+        var self = this;
+        Object.keys(unsaved).forEach(function (id) {
+          var copy = unsaved[id], known = seenAt[id] !== undefined;
+          if (!self.save(copy, known) && self.lastSaveError) songs[id] = unsaved[id] = copy; // deleted or newer elsewhere: still the only copy
+        });
+        this.lastSaveError = this.lastKept = null;
+        return Object.keys(unsaved).length;
+      },
       remove: function (id) {
-        return update(function (map) {
+        var waiting = unsaved[id];
+        delete unsaved[id];
+        var ok = update(function (map) {
           if (futureSong(map[id])) return false;
           delete map[id];
         });
+        if (!ok && waiting) unsaved[id] = waiting;
+        return ok;
       },
       /* What storage holds for one song right now (another tab may have changed it). */
       peek: function (id) {
         var r = readObject(KEY_SONGS);
-        return r.ok && r.value && r.value[id] ? normalizeSong(r.value[id]) : null;
+        return r.ok && r.value && r.value[id] ? normalizeSong(r.value[id], id) : null;
       },
       reload: function (preserveId) { var m = readSafely(KEY_SONGS); if (m) took(m, preserveId); },
       /* The updatedAt storage held for this song when this tab last read or wrote it. */

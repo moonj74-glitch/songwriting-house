@@ -697,3 +697,87 @@ test('residuals: numeric-string newer schema is preserved; mixed v2 wrapper roun
   assert.equal(after.length, 2);
   assert.ok(after.some(s => s.lyrics.verse1[0] === 'draft'));
 });
+
+/* ---------- Song identity: the storage key is the song, whatever its id field says ---------- */
+test('a stored song whose id does not match its storage key can be edited and saved in place', () => {
+  for (const [key, id] of [['sOldKey01', 'sRealId02'], ['sKey0003', 'ab'], ['odd key!', 'sRealId04'], ['sNoId0005', undefined]]) {
+    const mem = S.memoryStorage();
+    mem.setItem(S.KEY_SONGS, JSON.stringify({ [key]: { ...S.createSong({ title: 'Kept' }), id } }));
+    const lib = S.makeLibrary(mem);
+    assert.equal(lib.count(), 1);
+    const song = lib.get(lib.list()[0].id);
+    song.title = 'Kept (edited)';
+    assert.equal(lib.save(song, true), true, `save refused (${lib.lastSaveError}) for key ${key}, id ${id}`);
+    const stored = JSON.parse(mem.getItem(S.KEY_SONGS));
+    assert.deepEqual(Object.keys(stored), [key], 'no second copy under a new key');
+    assert.equal(stored[key].title, 'Kept (edited)');
+    lib.reload();
+    assert.equal(lib.get(key).title, 'Kept (edited)');
+    assert.equal(lib.remove(key), true);
+    assert.equal(lib.count(), 0);
+  }
+});
+
+test('two records that claim the same id both stay on the shelf and save separately', () => {
+  const mem = S.memoryStorage();
+  const base = S.createSong({ title: 'One' });
+  mem.setItem(S.KEY_SONGS, JSON.stringify({ sFirst001: { ...base, id: 'sFirst001' }, sSecond02: { ...base, id: 'sFirst001', title: 'Two' } }));
+  const lib = S.makeLibrary(mem);
+  assert.deepEqual(lib.list().map((s) => s.title).sort(), ['One', 'Two']);
+  const two = lib.get('sSecond02'); two.title = 'Two edited';
+  assert.equal(lib.save(two, true), true);
+  const stored = JSON.parse(mem.getItem(S.KEY_SONGS));
+  assert.equal(stored.sFirst001.title, 'One');
+  assert.equal(stored.sSecond02.title, 'Two edited');
+});
+
+test('imports still give an invalid id a fresh one', () => {
+  const res = S.importText(JSON.stringify({ songs: [{ ...S.createSong({ title: 'In' }), id: 'a b' }] }));
+  assert.match(res.songs[0].id, /^s[a-z0-9]+$/);
+});
+
+/* ---------- Full storage: edits that exist only in this tab ---------- */
+function fullStorage() {
+  const mem = S.memoryStorage(); let full = false;
+  return { getItem: mem.getItem, removeItem: mem.removeItem, setItem(k, v) { if (full) throw new Error('QuotaExceededError'); mem.setItem(k, v); }, full(v) { full = v; }, raw: mem };
+}
+test('edits refused by full storage survive another tab\'s change and are saved when there is room', () => {
+  const st = fullStorage(); const lib = S.makeLibrary(st);
+  const a = S.createSong({ title: 'A' }); const b = S.createSong({ title: 'B' });
+  lib.save(a); lib.save(b);
+  st.full(true);
+  const edit = lib.get(a.id); edit.lyrics.verse1[0] = 'only in this tab';
+  assert.equal(lib.save(edit, true), false);
+  const fresh = S.createSong({ title: 'Never stored' });
+  assert.equal(lib.save(fresh), false);
+  assert.equal(lib.isUnsaved(a.id), true);
+  // Another tab renames B; this tab reloads the shelf.
+  const map = JSON.parse(st.raw.getItem(S.KEY_SONGS)); map[b.id].title = 'B elsewhere'; st.raw.setItem(S.KEY_SONGS, JSON.stringify(map));
+  lib.reload();
+  assert.equal(lib.get(b.id).title, 'B elsewhere');
+  assert.equal(lib.get(a.id).lyrics.verse1[0], 'only in this tab');
+  assert.equal(lib.get(fresh.id).title, 'Never stored');
+  assert.equal(lib.retryUnsaved(), 2, 'still full');
+  st.full(false);
+  assert.equal(lib.retryUnsaved(), 0);
+  assert.equal(lib.hasUnsaved(), false);
+  const stored = JSON.parse(st.raw.getItem(S.KEY_SONGS));
+  assert.equal(stored[a.id].lyrics.verse1[0], 'only in this tab');
+  assert.equal(stored[fresh.id].title, 'Never stored');
+  assert.equal(Object.keys(stored).length, 3, 'no false conflict copies');
+});
+test('a waiting edit and another tab\'s edit of the same song are both kept', () => {
+  const st = fullStorage(); const lib = S.makeLibrary(st);
+  const a = S.createSong({ title: 'A' }); lib.save(a);
+  st.full(true);
+  const edit = lib.get(a.id); edit.lyrics.verse1[0] = 'mine'; lib.save(edit, true);
+  const map = JSON.parse(st.raw.getItem(S.KEY_SONGS)); map[a.id].lyrics.verse1[0] = 'theirs'; st.raw.setItem(S.KEY_SONGS, JSON.stringify(map));
+  lib.reload(); st.full(false); lib.retryUnsaved();
+  assert.deepEqual(Object.values(JSON.parse(st.raw.getItem(S.KEY_SONGS))).map((s) => s.lyrics.verse1[0]).sort(), ['mine', 'theirs']);
+});
+test('deleting a waiting song forgets it', () => {
+  const st = fullStorage(); const lib = S.makeLibrary(st);
+  const a = S.createSong({ title: 'A' }); lib.save(a); st.full(true); lib.save(lib.get(a.id), true); st.full(false);
+  assert.equal(lib.remove(a.id), true);
+  assert.equal(lib.hasUnsaved(), false); lib.reload(); assert.equal(lib.count(), 0);
+});

@@ -47,6 +47,11 @@
       window.addEventListener('hashchange', function () { self.route(); });
       document.addEventListener('visibilitychange', function () { if (document.hidden) { self.flushSave(); A.stop(); } });
       window.addEventListener('pagehide', function () { self.flushSave(); });
+      // Closing or reloading would lose work that exists only in this tab: let the browser ask first.
+      window.addEventListener('beforeunload', function (e) {
+        self.flushSave();
+        if (self.draftRejected() || self.lib.hasUnsaved()) { e.preventDefault(); e.returnValue = ''; }
+      });
       this.buildTopbar();
       this.route();
       if (!this.lib.available() || this.lib.temporary()) {
@@ -280,7 +285,10 @@
           this.lib.lastSaveError === 'future' ? 'This song was saved by a newer version. Your edits could not replace it. Download a backup to keep your work.' :
           'Your latest changes could not be saved on this device. Use "Download backup" in the Studio to keep your song.', 'warn');
       }
-      if (ok) this.warnedSaveFail = false;
+      if (ok) {
+        this.warnedSaveFail = false;
+        if (this.lib.hasUnsaved()) this.lib.retryUnsaved(); // storage is accepting writes again
+      }
       return ok;
     },
     saveProfile: function () { this.lib.saveProfile(this.profile); },
@@ -366,9 +374,17 @@
         title: 'Your latest changes are not saved', character: 'maple', className: 'modal--draft',
         body: [h('p', null, '"' + song.title + '" ' + (this.lib.lastSaveError === 'future' ? 'was saved by a newer version of Songwriting House' : 'was deleted in another tab') +
           ', so your latest changes could not be saved on this device. They are still here in this song.'),
-          h('p', null, 'Download a backup to keep them. You can import it later from the Song Shelf.')],
+          h('p', null, 'Save them as a new song, or download a backup that you can import later from the Song Shelf.')],
         actions: [
-          { label: 'Download backup', primary: true, test: 'draft-backup', onClick: function () {
+          { label: 'Save as a new song', primary: true, test: 'draft-copy', onClick: function () {
+            var copy = S.duplicateSong(song);
+            copy.title = (song.title.slice(0, 68) + ' (recovered)');
+            if (!self.lib.save(copy)) { UI.toast('The new song could not be saved on this device. Download a backup instead.', 'warn'); return true; }
+            UI.toast('Saved your changes as "' + copy.title + '".', 'good');
+            if (self.song === song) self.dirty = false;
+            action();
+          } },
+          { label: 'Download backup', test: 'draft-backup', onClick: function () {
             UI.downloadText(S.safeFileStem(song.title) + ' backup.json', S.exportSongs([song]));
             return true;
           } },
@@ -404,11 +420,12 @@
       if (!s) { UI.toast('That song could not be opened.', 'warn'); return false; }
       this.song = s;
       this.songWasStored = this.lib.seen(id) !== undefined;
-      this.dirty = !this.songWasStored;
+      this.dirty = !this.songWasStored || this.lib.isUnsaved(id);
       this.setSaveStatus(this.lib.temporary() ? 'temporary' : this.songWasStored ? 'saved' : 'error');
       this.resetHistory();
       this.profile.currentSongId = id;
       this.saveProfile();
+      if (this.dirty) this.flushSave(); // its last edits never reached storage: try again and show the real result
       return true;
     },
     promptNewSong: function () {
@@ -1038,6 +1055,7 @@
             h('button', { type: 'button', class: 'btn btn-small btn-danger-ghost', onclick: function () {
               UI.confirmBox('Delete this song?', '"' + s.title + '" will be removed from this device. Download a backup first if you might want it later.', 'Delete', function () {
                 if (!self.lib.remove(s.id)) { UI.toast('The song could not be deleted.', 'warn'); return; }
+                self.lib.retryUnsaved(); // deleting may have made room
                 if (self.song && self.song.id === s.id) {
                   var rest = self.lib.list();
                   self.song = rest[0] || null;
