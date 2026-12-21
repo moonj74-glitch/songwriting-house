@@ -892,3 +892,99 @@ test('chord normalizer rejects inherited names, keeps genuine chords', () => {
   assert.equal(imp.songs.length, 1);
   assert.deepEqual(imp.songs[0].chords.verse, [null, 'C', null, null]);
 });
+
+test('nested unknown fields survive load, edit, save and reopen (queue 17)', () => {
+  const mem = S.memoryStorage();
+  const s = S.createSong({ title: 'Nested keep' });
+  s.extraFutureField = 'top-keep';
+  s.lyrics.extraFutureSection = ['keep nested'];
+  s.flags.extraFutureFlag = 'keep flag';
+  mem.setItem(S.KEY_SONGS, JSON.stringify({ [s.id]: s }));
+  const lib = S.makeLibrary(mem);
+  const loaded = lib.get(s.id);
+  assert.equal(loaded.extraFutureField, 'top-keep');
+  assert.deepEqual(loaded.lyrics.extraFutureSection, ['keep nested']);
+  assert.equal(loaded.flags.extraFutureFlag, 'keep flag');
+  loaded.title = 'Edited title';           // a known field is edited normally
+  loaded.lyrics.verse1[0] = 'new line';     // known nested field edited normally
+  assert.equal(lib.save(loaded), true);
+  const raw = JSON.parse(mem.getItem(S.KEY_SONGS))[s.id];
+  assert.equal(raw.title, 'Edited title');
+  assert.equal(raw.lyrics.verse1[0], 'new line');
+  assert.equal(raw.extraFutureField, 'top-keep');
+  assert.deepEqual(raw.lyrics.extraFutureSection, ['keep nested']);
+  assert.equal(raw.flags.extraFutureFlag, 'keep flag');
+  const re = S.makeLibrary(mem).get(s.id);
+  assert.deepEqual(re.lyrics.extraFutureSection, ['keep nested']);
+  assert.equal(re.flags.extraFutureFlag, 'keep flag');
+  assert.equal(re.title, 'Edited title');
+  assert.equal({}.polluted, undefined);
+});
+
+test('carryUnknown never overwrites known fields, touches arrays, or writes __proto__', () => {
+  const mem = S.memoryStorage();
+  const s = S.createSong({ title: 'Original' });
+  s.lyrics = { verse1: ['mine'], extra: 'keep' };        // arrays are not interpreted
+  s.flags = { reached: 2, extraFlag: true };
+  s['__proto__'] = undefined; // not an own key in the literal; use raw JSON instead
+  mem.setItem(S.KEY_SONGS, '{"k1":' + JSON.stringify(s) + ',"k2":0}'.replace('{"k1"', '{"__proto__":' + JSON.stringify(s)));
+  // build a stored record whose own keys include __proto__ via raw text
+  const rawText = '{"__proto__":' + JSON.stringify({ ...s, id: 'p1', title: 'Proto test', lyrics: { verse1: ['x'], nested: 'n' }, flags: { reached: 1 } }) + '}';
+  mem.setItem(S.KEY_SONGS, rawText);
+  const lib = S.makeLibrary(mem);
+  const got = lib.get('__proto__');
+  assert.equal(got.title, 'Proto test');
+  assert.equal(got.lyrics.nested, 'n');
+  assert.deepEqual(got.lyrics.verse1, ['x', '', '', '']); // normalized to 4 lines, array content preserved
+  assert.equal({}.polluted, undefined);
+  got.title = 'Edited proto';
+  assert.equal(lib.save(got), true);
+  const stored = JSON.parse(mem.getItem(S.KEY_SONGS));
+  assert.equal(Object.prototype.hasOwnProperty.call(stored, '__proto__'), true);
+  assert.equal(stored['__proto__'].title, 'Edited proto');
+  assert.equal(stored['__proto__'].lyrics.nested, 'n');
+  assert.equal({}.polluted, undefined);
+});
+
+test('backup export/import and conflict copies preserve unknown nested values', () => {
+  const mem = S.memoryStorage();
+  const s = S.createSong({ title: 'Conflict keep' });
+  s.stats.extraMetric = { nested: [1, 2] };
+  s.flags.extraFutureFlag = 'keep flag';
+  mem.setItem(S.KEY_SONGS, JSON.stringify({ [s.id]: s }));
+  // export/import round-trip
+  const lib = S.makeLibrary(mem);
+  const text = S.exportSongs(lib.allForExport());
+  const imp = S.importText(text);
+  assert.equal(imp.songs.length, 1);
+  assert.deepEqual(imp.songs[0].stats.extraMetric, { nested: [1, 2] });
+  assert.equal(imp.songs[0].flags.extraFutureFlag, 'keep flag');
+  // conflict: another tab changes the record, this tab's save keeps a copy beside it
+  const tabA = S.makeLibrary(mem);
+  const a = tabA.get(s.id);
+  a.title = 'Tab A edit';
+  const tabB = S.makeLibrary(mem);
+  const b = tabB.get(s.id);
+  b.title = 'Tab B edit';
+  assert.equal(tabB.save(b), true);           // stored record now differs from A's basis
+  assert.equal(tabA.save(a), true);           // A's save detects the conflict and keeps a copy
+  const kept = tabA.lastKept;
+  assert.ok(kept, 'conflict copy exists');
+  const keptRaw = JSON.parse(mem.getItem(S.KEY_SONGS))[kept.id];
+  assert.deepEqual(keptRaw.stats.extraMetric, { nested: [1, 2] });
+  assert.equal(keptRaw.flags.extraFutureFlag, 'keep flag');
+  assert.equal(keptRaw.title, 'Tab B edit (other tab)');
+});
+
+test('null, legacy and valid records are unaffected by nested carry', () => {
+  assert.equal(S.normalizeSong(null), null);
+  const legacy = S.normalizeSong({ schema: 2, id: 'abcd1234', title: 'Legacy', lyrics: { verse1: ['old'] }, flags: { saved: true } });
+  assert.equal(legacy.title, 'Legacy');
+  assert.deepEqual(legacy.lyrics.verse1, ['old', '', '', '']);
+  assert.equal(legacy.flags.saved, true);
+  const future = S.normalizeSong({ schema: 99, id: 'abcd1234' });
+  assert.equal(future, null);
+  const valid = S.normalizeSong(S.createSong({ title: 'Plain' }));
+  assert.equal(valid.title, 'Plain');
+  assert.deepEqual(Object.keys(valid.lyrics).sort(), ['bridge', 'chorus', 'verse1', 'verse2', 'verse3']);
+});
