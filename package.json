@@ -5,7 +5,7 @@
   "private": true,
   "license": "UNLICENSED",
   "scripts": {
-    "test": "node --test tests/unit.test.js",
+    "test": "node --test tests/unit.test.js tests/shelf.test.js",
     "test:e2e": "node tests/e2e.js",
     "build": "node tools/build-single.js && node tools/build-artifact.js",
     "perf": "node tools/perf.js",

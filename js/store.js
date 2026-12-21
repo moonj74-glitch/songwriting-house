@@ -12,6 +12,8 @@
   var SCHEMA = 2;
   var KEY_SONGS = 'swh.songs.v1';
   var KEY_PROFILE = 'swh.profile.v1';
+  var NOTE_PREFIX = 'swh.songs.note.'; // short-lived safety notes, one per tab and song
+  var NOTE_MS = 3000; // how long a note is kept after its change
   var SECTION_KEYS = ['verse1', 'chorus', 'verse2', 'verse3', 'bridge'];
   var MELODY_KEYS = ['verse', 'chorus', 'bridge'];
   var LEAD_SOUNDS = ['flute', 'musicbox', 'reed', 'synth', 'voice', 'piano', 'guitar'];
@@ -84,8 +86,8 @@
     s.title = str(raw.title, 80).trim() || 'Untitled Song';
     s.writer = str(raw.writer, 80);
     s.mode = raw.mode === 'free' ? 'free' : 'guided';
-    s.createdAt = isFinite(raw.createdAt) ? Number(raw.createdAt) : Date.now();
-    s.updatedAt = isFinite(raw.updatedAt) ? Number(raw.updatedAt) : s.createdAt;
+    s.createdAt = raw.createdAt !== null && isFinite(raw.createdAt) ? Number(raw.createdAt) : Date.now();
+    s.updatedAt = raw.updatedAt !== null && isFinite(raw.updatedAt) ? Number(raw.updatedAt) : s.createdAt;
     s.topic = typeof raw.topic === 'string' ? raw.topic.slice(0, 20) : null;
     s.topicText = str(raw.topicText, 120);
     s.spark = str(raw.spark, 160);
@@ -94,7 +96,7 @@
     s.mix = {};
     MIX_PARTS.forEach(function (p) { var v = Number(mx[p]); s.mix[p] = isFinite(v) && mx[p] !== null && mx[p] !== '' ? Math.max(0, Math.min(1, v)) : Music.DEFAULT_MIX[p]; });
     var t = Math.round(Number(raw.tempo));
-    s.tempo = isFinite(t) ? Math.max(60, Math.min(140, t)) : 92;
+    s.tempo = isFinite(t) && raw.tempo !== null ? Math.max(60, Math.min(140, t)) : 92;
     var snd = raw.sound || {};
     s.sound = {
       lead: oneOf(snd.lead, LEAD_SOUNDS, 'flute'),
@@ -144,12 +146,35 @@
     return s;
   }
 
+  /* A long title is shortened, never its ending: the ending is what tells two versions apart. */
+  function withSuffix(title, suffix) { return (title || 'Untitled Song').slice(0, 80 - suffix.length) + suffix; }
+  /* Saved by a version that knows this schema but stored something this one does not: carry it along untouched. */
+  function carryUnknown(copy, raw) {
+    Object.keys(raw || {}).forEach(function (k) {
+      if (k !== '__proto__' && !Object.prototype.hasOwnProperty.call(copy, k)) copy[k] = raw[k];
+    });
+    return copy;
+  }
+  /* A short fingerprint of a stored record. */
+  function fingerprint(raw) {
+    var text = revisionOf(raw), a = 0xdeadbeef, b = 0x41c6ce57;
+    for (var i = 0; i < text.length; i++) {
+      var c = text.charCodeAt(i);
+      a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677);
+    }
+    a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+    b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+    return (b >>> 0).toString(36) + '-' + (a >>> 0).toString(36);
+  }
+  /* Neither a song nor a newer song: a damaged record. Kept exactly as stored. */
+  function damagedRecord(raw) { return !raw || typeof raw !== 'object' || Array.isArray(raw); }
   function cloneSong(song) { return normalizeSong(JSON.parse(JSON.stringify(song)), song.id); }
 
   function duplicateSong(song) {
     var c = cloneSong(song);
+    if (!c) return null; // saved by a newer version: not ours to interpret
     c.id = uid();
-    c.title = (song.title || 'Untitled Song') + ' (copy)';
+    c.title = withSuffix(song.title, ' (copy)');
     c.createdAt = c.updatedAt = Date.now();
     c.flags.saved = false;
     return c;
@@ -188,9 +213,22 @@
    *  - Every write re-reads storage and changes only the songs it means to
    *    change, so two open tabs never erase each other's other songs, and
    *    songs this version does not fully understand are kept as stored.
-   *  - Saved data that cannot be read is copied to a separate key before
-   *    anything is written. If that copy cannot be made, song writes are
-   *    paused instead of overwriting the unreadable data.
+   *  - Every song object handed out remembers the stored record it came from.
+   *    Saving or deleting compares that with storage, so an old copy never
+   *    replaces or deletes a newer one, whatever else this tab wrote meanwhile.
+   *  - An edit that storage refuses stays on this tab's shelf with its reason
+   *    until the player saves it as a new song or discards it. A song deleted
+   *    elsewhere is never put back on its own.
+   *  - Saved data that cannot be read is copied to a separate key, and the copy
+   *    checked, before anything is written. If that copy cannot be made, song
+   *    writes wait instead of overwriting the unreadable data.
+   *  - All songs share one key, and browsers offer no lock that also works
+   *    while a page is closing. So two tabs can write in the same instant, and
+   *    the later write can lack the earlier one. Each change is therefore first
+   *    written as a short-lived note under a key of its own, which no other
+   *    tab's write can erase. fold() works out what the notes and the shelf
+   *    say together; any tab, or the next visit, puts right what was lost.
+   *    See "Two tabs at once" in the README.
    */
   function makeLibrary(storage) {
     var temporary = !storage;
@@ -200,112 +238,253 @@
       var probe = '__swh_probe__';
       storage.setItem(probe, '1');
       storage.removeItem(probe);
-    } catch (e) { available = false; }
-    var health = { quarantined: [], blocked: false };
+    } catch (e) { available = false; } // full or refused for now: each later write tries again
+    var health = { quarantined: [], blocked: Object.create(null) };
 
     function readText(key) { try { return storage.getItem(key); } catch (e) { return null; } }
+    function parseObject(text) {
+      if (!text) return Object.create(null);
+      try {
+        var v = JSON.parse(text);
+        if (v && typeof v === 'object' && !Array.isArray(v)) return safeMap(v); // reserved ids stay own keys
+      } catch (e) { /* fall through */ }
+      return null;
+    }
     /* {ok, value, text}: ok=false means something is stored but unreadable. */
     function readObject(key) {
       var text;
       try { text = storage.getItem(key); } catch (e) { return { ok: false, inaccessible: true }; }
-      if (!text) return { ok: true, value: null };
-      try {
-        var v = JSON.parse(text);
-        if (v && typeof v === 'object' && !Array.isArray(v)) return { ok: true, value: v };
-      } catch (e) { /* fall through */ }
-      return { ok: false, value: null, text: text };
+      var value = parseObject(text);
+      return value ? { ok: true, value: value, text: text } : { ok: false, value: null, text: text };
     }
     function quarantine(key, text) {
-      var safeKey = key + '.unreadable.' + Date.now();
+      var stem = key + '.unreadable.', stamp = Date.now();
       try {
-        storage.setItem(safeKey, text);
+        while (storage.getItem(stem + stamp) !== null) stamp++;
+        storage.setItem(stem + stamp, text);
+        // Remove the original only when the copy is really there and the original has not changed.
+        if (storage.getItem(stem + stamp) !== text || storage.getItem(key) !== text) return false;
         storage.removeItem(key);
-        health.quarantined.push(safeKey);
+        health.quarantined.push(stem + stamp);
         return true;
       } catch (e) { return false; }
     }
-    /* Read a stored object; set aside unreadable data. Returns null when writes must pause. */
+    /* Read a stored object; set aside unreadable data. Returns null when writes must wait. */
     function readSafely(key) {
       var r = readObject(key);
-      if (r.ok) return r.value || {};
       if (r.inaccessible) return null;
-      if (available && quarantine(key, r.text)) return {};
-      health.blocked = true;
+      if (r.ok || quarantine(key, r.text)) {
+        delete health.blocked[key];
+        return r.value || Object.create(null);
+      }
+      health.blocked[key] = true;
       return null;
     }
+    /* True only when storage holds what was written. */
     function writeJSON(key, value) {
-      if (!available) return false;
-      try { storage.setItem(key, JSON.stringify(value)); return true; } catch (e) { return false; }
+      var text = JSON.stringify(value);
+      try {
+        storage.setItem(key, text);
+        if (storage.getItem(key) !== text) return false;
+        return (available = true);
+      } catch (e) { return false; }
     }
 
-    var songs = {}, seenAt = {}, seenRevision = {}, future = {};
-    // Songs whose newest edits storage refused (for example, it is full). Another tab's change must not drop them.
+    var songs = Object.create(null), seenAt = Object.create(null), seenRevision = Object.create(null);
+    var future = Object.create(null), damaged = Object.create(null);
+    // Which stored record each song object in this tab was made from. undefined: never stored.
+    var basis = new WeakMap();
+    // Edits that exist only in this tab: {song, existed, problem: 'full' | 'deleted' | 'future', exportId}
     var unsaved = Object.create(null);
+    var wroteHere = Object.create(null); // the last record save() stored for each song (never one put back for another tab)
+    var profileSeen = null; // settings and open song as this tab last loaded or stored them
+
+    function basisOf(song) { return basis.has(song) ? basis.get(song) : seenRevision[song.id]; }
     function took(map, preserveId) {
       var priorAt = seenAt, priorRevisions = seenRevision;
       songs = Object.create(null);
       seenAt = Object.create(null);
       seenRevision = Object.create(null);
       future = Object.create(null);
+      damaged = Object.create(null);
       Object.keys(map || {}).forEach(function (id) {
         var raw = map[id];
         if (futureSong(raw)) { future[id] = raw; return; }
+        if (damagedRecord(raw)) { damaged[id] = raw; return; }
         var s = normalizeSong(raw, id);
-        if (s) {
-          songs[s.id] = s;
-          seenAt[s.id] = s.updatedAt;
-          seenRevision[s.id] = revisionOf(raw);
-        }
+        songs[id] = s;
+        seenAt[id] = s.updatedAt;
+        seenRevision[id] = revisionOf(raw);
+        basis.set(s, seenRevision[id]);
       });
-      // A dirty editor must retain its own baseline even as the shelf refreshes. So must every unsaved song.
-      function keepBaseline(id) {
-        if (id && priorRevisions[id] !== undefined && songs[id]) {
-          seenAt[id] = priorAt[id];
-          seenRevision[id] = priorRevisions[id];
-        }
+      if (preserveId && priorRevisions[preserveId] !== undefined && songs[preserveId]) {
+        seenAt[preserveId] = priorAt[preserveId];
+        seenRevision[preserveId] = priorRevisions[preserveId];
       }
-      keepBaseline(preserveId);
       Object.keys(unsaved).forEach(function (id) {
-        if (future[id]) return;
-        keepBaseline(id);
-        songs[id] = unsaved[id];
+        var entry = unsaved[id];
+        songs[id] = entry.song;
+        seenAt[id] = entry.at;
+        seenRevision[id] = basis.get(entry.song);
       });
     }
-    took(readSafely(KEY_SONGS) || {});
 
+    function own(map, id) { return Object.prototype.hasOwnProperty.call(map, id); }
+
+    /* ---- Safety notes: {id, at, by, raw (null: deleted), replaces: [fingerprints this change came after]} ---- */
+    var me = uid(), canNote = typeof storage.key === 'function', told = Object.create(null);
+    function readNotes() {
+      var notes = [], keys = [];
+      if (!canNote) return notes;
+      try { for (var i = 0; i < storage.length; i++) keys.push(storage.key(i)); } catch (e) { return notes; }
+      keys.forEach(function (key) {
+        if (typeof key !== 'string' || key.indexOf(NOTE_PREFIX) !== 0) return;
+        var n = parseObject(readText(key));
+        if (!n || typeof n.id !== 'string' || !isFinite(n.at) || !Array.isArray(n.replaces) || n.raw === undefined) return;
+        n.key = key;
+        n.print = n.raw === null ? 'deleted-' + key + '-' + n.at : fingerprint(n.raw);
+        notes.push(n);
+      });
+      return notes;
+    }
+    function byId(notes) {
+      var groups = Object.create(null);
+      notes.forEach(function (n) { (groups[n.id] = groups[n.id] || []).push(n); });
+      return groups;
+    }
+    /*
+     * What the shelf should hold, given what is stored and the notes. Every tab works out the same answer.
+     * Two different edits of one song are both kept; an edit wins over a deletion that had not seen it.
+     * A crossing always leaves notes from two tabs. With notes from one tab only, anything different on the
+     * shelf was put there later on purpose (for example by an older version of the game), so the shelf is right.
+     */
+    function fold(map, notes) {
+      var out = safeMap(map), done = { map: out, changed: false, kept: [], revived: [] }, groups = byId(notes);
+      if (!notes.some(function (n) { return n.by !== notes[0].by; })) return done;
+      Object.keys(groups).forEach(function (id) {
+        var all = groups[id], stored = own(map, id) ? fingerprint(map[id]) : undefined, prints = Object.create(null);
+        var latest = all.filter(function (n) { return !all.some(function (o) { return o.print !== n.print && o.replaces.indexOf(n.print) !== -1; }); });
+        if (!latest.length) latest = all.slice().sort(function (a, b) { return b.at - a.at; }).slice(0, 1);
+        latest = latest.filter(function (n) { if (prints[n.print]) return false; return (prints[n.print] = true); })
+          .sort(function (a, b) { return b.at - a.at || (a.print < b.print ? -1 : 1); });
+        var edits = latest.filter(function (n) { return n.raw !== null; });
+        var older = stored === undefined || all.some(function (n) { return n.replaces.indexOf(stored) !== -1; });
+        if (!edits.length) {
+          if (stored !== undefined && older) { delete out[id]; done.changed = true; }
+          return;
+        }
+        latest.forEach(function (n) {
+          if (n.raw !== null || n.by !== me || told[n.print]) return;
+          told[n.print] = true;
+          done.revived.push(str(edits[0].raw && edits[0].raw.title, 80) || 'Untitled Song');
+        });
+        // A newer version's record keeps its place. Otherwise what is stored stays, unless a note came after it.
+        var first = edits.filter(function (n) { return futureSong(n.raw); })[0] ||
+          edits.filter(function (n) { return n.print === stored; })[0] || (older ? edits[0] : null);
+        var beside = edits.filter(function (n) { return n !== first; }).map(function (n) { return n.raw; });
+        if (first && first.print !== stored) {
+          if (!older && !edits.some(function (n) { return n.print === stored; })) beside.push(map[id]);
+          out[id] = first.raw;
+          done.changed = true;
+        }
+        beside.forEach(function (raw) {
+          var copyId = 'sx' + fingerprint(raw).replace('-', ''); // the same in every tab
+          if (own(out, copyId) || groups[copyId]) return;
+          out[copyId] = damagedRecord(raw) ? raw : Object.assign({}, raw, { id: copyId, title: withSuffix(str(raw.title, 80), ' (other tab)') });
+          done.changed = true;
+          if (!damagedRecord(raw)) done.kept.push(out[copyId]);
+        });
+      });
+      return done;
+    }
+    /* The shelf as it should be right now, notes included; null when it cannot be read. */
+    function readSongs() {
+      var map = readSafely(KEY_SONGS);
+      return map && fold(map, readNotes()).map;
+    }
+    took(readSongs());
+
+    /* Write a note for every record that differs. Returns a function that takes them back. */
+    function writeNotes(map, next, notes) {
+      var groups = byId(notes), undo = [], now = Date.now();
+      function takeBack() { undo.forEach(function (u) { try { if (u.text === null) storage.removeItem(u.key); else storage.setItem(u.key, u.text); } catch (e) { /* best effort */ } }); undo = []; }
+      if (!canNote) return takeBack;
+      Object.keys(Object.assign(safeMap(map), next)).forEach(function (id) {
+        if (map[id] === next[id] || (own(map, id) && own(next, id) && revisionOf(map[id]) === revisionOf(next[id]))) return;
+        var raw = own(next, id) ? next[id] : null, print = raw === null ? null : fingerprint(raw), replaces = Object.create(null);
+        // This change was made knowing the stored record and every note so far.
+        (groups[id] || []).forEach(function (n) { n.replaces.forEach(function (r) { replaces[r] = true; }); replaces[n.print] = true; });
+        if (own(map, id)) replaces[fingerprint(map[id])] = true;
+        if (print) delete replaces[print];
+        var key = NOTE_PREFIX + me + '.' + id;
+        undo.push({ key: key, text: readText(key) });
+        try { storage.setItem(key, JSON.stringify({ id: id, at: now, by: me, raw: raw, replaces: Object.keys(replaces).slice(-200) })); } catch (e) { /* no room for a note */ }
+      });
+      return takeBack;
+    }
     /* Read-modify-write against what is in storage right now. */
     function update(change) {
-      if (!available || health.blocked) return false;
       var map = readSafely(KEY_SONGS);
       if (!map) return false;
-      map = safeMap(map); // reserved ids stay own keys through the write
-      if (change(map) === false) return false;
-      if (!writeJSON(KEY_SONGS, map)) return false;
-      took(map);
+      var notes = readNotes(), next = fold(map, notes).map;
+      if (change(next) === false) return false;
+      var takeBack = writeNotes(map, next, notes);
+      if (!writeJSON(KEY_SONGS, next)) {
+        takeBack(); // the notes may have used the last of the room
+        if (!canNote || !writeJSON(KEY_SONGS, next)) return false;
+      }
+      took(next);
+      if (lib.onNotes && canNote) lib.onNotes();
       return true;
     }
+    function freshId(map) { var id; do { id = uid(); } while (own(map, id) || unsaved[id]); return id; }
+    /* Keep a record this save would otherwise replace, as its own song. */
+    function keepBeside(map, raw, suffix) {
+      var id = freshId(map);
+      if (damagedRecord(raw)) { map[id] = raw; return null; }
+      var kept = duplicateSong(normalizeSong(raw, id));
+      kept.id = id;
+      kept.title = withSuffix(str(raw.title, 80).trim(), suffix);
+      map[id] = carryUnknown(kept, raw);
+      return kept;
+    }
 
-    return {
+    var lib = {
       available: function () { return available; },
       temporary: function () { return temporary; },
-      health: function () { return { quarantined: health.quarantined.slice(), blocked: health.blocked }; },
+      health: function () { return { quarantined: health.quarantined.slice(), blocked: Object.keys(health.blocked).length > 0 }; },
       readQuarantined: function (key) { return readText(key); },
       list: function () {
         return Object.keys(songs).map(function (id) { return songs[id]; })
           .sort(function (a, b) { return b.updatedAt - a.updatedAt; });
       },
-      get: function (id) { return songs[id] ? cloneSong(songs[id]) : null; },
+      get: function (id) {
+        if (!songs[id]) return null;
+        var copy = cloneSong(songs[id]);
+        basis.set(copy, basis.get(songs[id]));
+        return copy;
+      },
       has: function (id) { return !!songs[id]; },
-      isFuture: function (id) { return Object.prototype.hasOwnProperty.call(future, id); },
+      isFuture: function (id) { return own(future, id); },
       futureList: function () {
         return Object.keys(future).map(function (id) {
           var raw = future[id];
           return { id: id, title: str(raw.title, 80).trim() || 'Song from a newer version', raw: JSON.parse(JSON.stringify(raw)) };
         });
       },
+      /* Records that are not songs at all, exactly as stored: {id: raw}. */
+      damaged: function () { return safeMap(damaged); },
+      /* Everything on the shelf, unsaved edits included. An edit of a song that a newer version now owns gets its own id. */
       allForExport: function () {
-        return this.list().concat(this.futureList().map(function (entry) { return entry.raw; }));
+        return this.list().map(function (song) {
+          if (!own(future, song.id)) return song;
+          return Object.assign({}, song, { id: unsaved[song.id].exportId });
+        }).concat(this.futureList().map(function (entry) { return entry.raw; }));
       },
+      /*
+       * Returns true only when the song is stored. Otherwise the edit stays on the shelf as unsaved
+       * (see problem()), and lastSaveError is 'deleted', 'future' or null (storage refused the write).
+       */
       save: function (song, expectedExisting) {
         var self = this;
         this.lastKept = null;
@@ -313,45 +492,36 @@
         if (futureSong(song)) { this.lastSaveError = 'future'; return false; }
         var copy = cloneSong(song);
         if (!copy) return false;
+        var base = basisOf(song), existed = !!expectedExisting || base !== undefined, at = seenAt[copy.id];
+        var waiting = unsaved[copy.id], stored;
         delete unsaved[copy.id];
-        var known = seenAt[copy.id], revision = seenRevision[copy.id];
         var ok = update(function (map) {
-          if ((expectedExisting || known !== undefined) && !Object.prototype.hasOwnProperty.call(map, copy.id)) {
-            self.lastSaveError = 'deleted';
-            return false;
-          }
-          if (futureSong(map[copy.id])) { self.lastSaveError = 'future'; return false; }
-          var there = map[copy.id] && normalizeSong(map[copy.id], copy.id);
+          var raw = map[copy.id];
+          if (existed && !own(map, copy.id)) { self.lastSaveError = 'deleted'; return false; }
+          if (futureSong(raw)) { self.lastSaveError = 'future'; return false; }
+          stored = JSON.parse(JSON.stringify(copy));
           // Timestamps can be identical. Compare the stored record, not its clock.
-          if (there && revision !== undefined && revisionOf(map[copy.id]) !== revision) {
-            var kept = duplicateSong(there);
-            kept.title = (there.title + ' (other tab)').slice(0, 80);
-            map[kept.id] = kept;
-            self.lastKept = kept;
-          }
-          map[copy.id] = copy;
+          if (own(map, copy.id) && (damagedRecord(raw) || (revisionOf(raw) !== base && revisionOf(raw) !== wroteHere[copy.id]))) self.lastKept = keepBeside(map, raw, ' (other tab)');
+          if (!damagedRecord(raw)) carryUnknown(stored, raw);
+          map[copy.id] = stored;
         });
-        if (!ok) {
-          this.lastKept = null;
-          if (this.lastSaveError === 'deleted') delete songs[copy.id];
-          else if (this.lastSaveError === 'future') this.reload();
-          else {
-            var previous = songs[copy.id];
-            if (!previous || !previous.flags.saved) copy.flags.saved = false;
-            songs[copy.id] = unsaved[copy.id] = copy;
-          }
-        }
-        return ok;
+        if (ok) { wroteHere[copy.id] = revisionOf(stored); basis.set(song, wroteHere[copy.id]); return true; }
+        this.lastKept = null;
+        if (!songs[copy.id] || !songs[copy.id].flags.saved) copy.flags.saved = false;
+        basis.set(copy, base);
+        unsaved[copy.id] = { song: copy, existed: existed, at: at, problem: this.lastSaveError || 'full', exportId: waiting ? waiting.exportId : uid() };
+        if (this.lastSaveError) this.reload();
+        else { songs[copy.id] = copy; }
+        return false;
       },
       importSong: function (song) {
         var copy = cloneSong(song);
         if (!copy) return false;
         return update(function (map) {
           // Another tab may have added this ID since the shelf was rendered.
-          if (Object.prototype.hasOwnProperty.call(map, copy.id)) {
-            do { copy.id = uid(); } while (Object.prototype.hasOwnProperty.call(map, copy.id));
-            var suffix = ' (imported)';
-            copy.title = copy.title.slice(0, 80 - suffix.length) + suffix;
+          if (own(map, copy.id) || unsaved[copy.id]) {
+            copy.id = freshId(map);
+            copy.title = withSuffix(copy.title, ' (imported)');
           }
           map[copy.id] = copy;
         });
@@ -359,45 +529,112 @@
       /* Edits that storage refused and that exist only in this tab. */
       isUnsaved: function (id) { return !!unsaved[id]; },
       hasUnsaved: function () { return Object.keys(unsaved).length > 0; },
-      /* Storage may have room again: try each waiting song once. Returns how many are still waiting. */
+      /* Why this song's latest edit is not stored: null, 'full', 'deleted' (elsewhere) or 'future' (saved by a newer version). */
+      problem: function (id) { return unsaved[id] ? unsaved[id].problem : null; },
+      /*
+       * Storage may have room again: try each waiting song once. Returns how many are still waiting.
+       * A song that was deleted or upgraded elsewhere waits for the player's choice instead.
+       */
       retryUnsaved: function () {
-        var self = this;
+        var self = this, error = this.lastSaveError, kept = this.lastKept;
+        this.retryKept = [];
         Object.keys(unsaved).forEach(function (id) {
-          var copy = unsaved[id], known = seenAt[id] !== undefined;
-          if (!self.save(copy, known) && self.lastSaveError) songs[id] = unsaved[id] = copy; // deleted or newer elsewhere: still the only copy
+          var entry = unsaved[id];
+          if (entry.problem !== 'full') return;
+          if (self.save(entry.song, entry.existed) && self.lastKept) self.retryKept.push(self.lastKept);
         });
-        this.lastSaveError = this.lastKept = null;
+        this.lastSaveError = error;
+        this.lastKept = kept;
         return Object.keys(unsaved).length;
       },
-      remove: function (id) {
-        var waiting = unsaved[id];
+      /* The player chose to keep a refused edit: store it as a song of its own. Returns that song, or null if storage refused. */
+      keepAsNew: function (id) {
+        if (!unsaved[id]) return null;
+        var copy = duplicateSong(unsaved[id].song);
+        copy.title = withSuffix(unsaved[id].song.title, ' (recovered)');
+        if (this.save(copy)) { this.discardUnsaved(id); return copy; }
+        this.discardUnsaved(copy.id);
+        return null;
+      },
+      /* The player chose to drop a refused edit. What is stored is not touched. */
+      discardUnsaved: function (id) {
         delete unsaved[id];
+        delete songs[id];
+        this.reload();
+      },
+      /*
+       * Delete a song. Pass the song the player was looking at: if another tab has changed it since,
+       * nothing is deleted and lastRemoveError is 'changed'.
+       */
+      remove: function (id, looked) {
+        var self = this, waiting = unsaved[id], base = looked ? basisOf(looked) : seenRevision[id];
+        this.lastRemoveError = null;
         var ok = update(function (map) {
-          if (futureSong(map[id])) return false;
+          if (futureSong(map[id])) { self.lastRemoveError = 'future'; return false; }
+          if (!own(map, id)) { delete unsaved[id]; return; }
+          var now = revisionOf(map[id]);
+          if (now !== base && now !== wroteHere[id]) { self.lastRemoveError = 'changed'; return false; }
+          delete unsaved[id];
           delete map[id];
         });
         if (!ok && waiting) unsaved[id] = waiting;
+        if (ok) delete wroteHere[id];
+        if (this.lastRemoveError) this.reload();
         return ok;
+      },
+      /*
+       * Call when another tab changed the shelf. Puts back anything two crossing writes lost, and reloads.
+       * Returns {kept, revived}: versions kept beside another tab's, and titles this tab deleted that are
+       * back because another tab was editing them at that moment.
+       */
+      sync: function () {
+        var map = readSafely(KEY_SONGS);
+        if (!map) return { kept: [], revived: [] };
+        var notes = readNotes(), folded = fold(map, notes);
+        if (folded.changed) {
+          // A copy set aside here needs a note of its own: a later save may replace the note it came from.
+          var copies = safeMap(map);
+          folded.kept.forEach(function (copy) { copies[copy.id] = copy; });
+          var takeBack = writeNotes(map, copies, notes);
+          if (!writeJSON(KEY_SONGS, folded.map)) { takeBack(); folded.kept = []; }
+          else if (lib.onNotes) lib.onNotes();
+        }
+        took(folded.map);
+        return { kept: folded.kept, revived: folded.revived };
+      },
+      /* Clear notes that have done their job. Returns how many are left, so the caller can look again later. */
+      tidy: function () {
+        var map = readSafely(KEY_SONGS), notes = readNotes(), now = Date.now(), left = 0;
+        if (!map || !notes.length) return 0;
+        if (fold(map, notes).changed) { this.sync(); return notes.length; }
+        notes.forEach(function (n) {
+          if (now - n.at < NOTE_MS && n.at <= now) { left++; return; }
+          try { storage.removeItem(n.key); } catch (e) { /* next time */ }
+        });
+        return left;
       },
       /* What storage holds for one song right now (another tab may have changed it). */
       peek: function (id) {
-        var r = readObject(KEY_SONGS);
-        return r.ok && r.value && Object.prototype.hasOwnProperty.call(r.value, id) && r.value[id]
-          ? normalizeSong(r.value[id], id) : null;
+        var raw = (readSongs() || Object.create(null))[id];
+        if (damagedRecord(raw) || futureSong(raw)) return null;
+        var s = normalizeSong(raw, id);
+        basis.set(s, revisionOf(raw));
+        return s;
       },
-      reload: function (preserveId) { var m = readSafely(KEY_SONGS); if (m) took(m, preserveId); },
+      reload: function (preserveId) { var m = readSongs(); if (m) took(m, preserveId); },
       /* The updatedAt storage held for this song when this tab last read or wrote it. */
       seen: function (id) { return seenAt[id]; },
       revision: function (id) { return seenRevision[id]; },
+      /* The stored record this very song object came from. */
+      basis: function (song) { return basisOf(song); },
       peekRevision: function (id) {
-        var r = readObject(KEY_SONGS);
-        return r.ok && r.value && Object.prototype.hasOwnProperty.call(r.value, id) && r.value[id] && !futureSong(r.value[id])
-          ? revisionOf(r.value[id]) : undefined;
+        var raw = (readSongs() || Object.create(null))[id];
+        return damagedRecord(raw) || futureSong(raw) ? undefined : revisionOf(raw);
       },
       count: function () { return Object.keys(songs).length; },
       loadProfile: function () {
         var p = readSafely(KEY_PROFILE) || {};
-        return {
+        var profile = {
           tutorialDone: p.tutorialDone === true,
           welcomed: p.welcomed === true,
           currentSongId: typeof p.currentSongId === 'string' ? p.currentSongId : null,
@@ -405,13 +642,18 @@
           songsStarted: Math.max(0, Number(p.songsStarted) || 0),
           settings: normalizeSettings(p.settings)
         };
+        profileSeen = { currentSongId: profile.currentSongId, settings: Object.assign({}, profile.settings) };
+        return profile;
       },
-      /* Merge with what another tab may have stored: stamps and progress only ever grow. */
+      /*
+       * Merge with what another tab may have stored: stamps and progress only ever grow, and a setting
+       * or the open song is written only when it was changed here.
+       */
       saveProfile: function (profile) {
-        if (!available) return false;
         var stored = readSafely(KEY_PROFILE);
         if (stored === null) return false;
-        var merged = JSON.parse(JSON.stringify(profile));
+        var merged = Object.assign({}, stored, JSON.parse(JSON.stringify(profile)));
+        merged.stamps = merged.stamps || {};
         if (stored.stamps && typeof stored.stamps === 'object') {
           Object.keys(stored.stamps).forEach(function (k) { if (!merged.stamps[k]) merged.stamps[k] = stored.stamps[k]; });
           profile.stamps = merged.stamps;
@@ -419,9 +661,21 @@
         if (stored.tutorialDone === true) merged.tutorialDone = profile.tutorialDone = true;
         if (stored.welcomed === true) merged.welcomed = profile.welcomed = true;
         merged.songsStarted = profile.songsStarted = Math.max(Number(stored.songsStarted) || 0, Number(profile.songsStarted) || 0);
-        return writeJSON(KEY_PROFILE, merged);
+        var before = profileSeen, theirs = stored.settings;
+        if (before && own(stored, 'currentSongId') && profile.currentSongId === before.currentSongId) merged.currentSongId = stored.currentSongId;
+        if (theirs && typeof theirs === 'object') {
+          merged.settings = Object.assign({}, theirs, merged.settings);
+          if (before && profile.settings) Object.keys(theirs).forEach(function (k) {
+            if (profile.settings[k] === before.settings[k]) merged.settings[k] = theirs[k];
+          });
+        }
+        if (!writeJSON(KEY_PROFILE, merged)) return false;
+        profileSeen = { currentSongId: profile.currentSongId, settings: Object.assign({}, profile.settings) };
+        return true;
       }
     };
+    lib.sync(); // finish anything a closed tab left half done
+    return lib;
   }
 
   function normalizeSettings(x) {
@@ -442,20 +696,34 @@
       getItem: function (k) { return Object.prototype.hasOwnProperty.call(data, k) ? data[k] : null; },
       setItem: function (k, v) { data[k] = String(v); },
       removeItem: function (k) { delete data[k]; },
+      key: function (i) { var keys = Object.keys(data); return i < keys.length ? keys[i] : null; },
+      get length() { return Object.keys(data).length; },
       _data: data
     };
   }
 
   /* ---------------- Export / import ---------------- */
-  function exportSongs(songs) {
-    return JSON.stringify({
+  /* damaged: records the library could not read ({id: raw}). They travel beside the songs, exactly as stored. */
+  function exportSongs(songs, damaged) {
+    var out = {
       app: 'Songwriting House', format: 'swh-songs', formatVersion: SCHEMA,
       exportedAt: new Date().toISOString(),
       songs: songs.map(function (s) { return JSON.parse(JSON.stringify(s)); })
-    }, null, 2);
+    };
+    if (damaged && Object.keys(damaged).length) out.unreadable = damaged;
+    return JSON.stringify(out, null, 2);
+  }
+  /* Words a song can't hold in this version (lines over 90 letters, a fifth line, ...). */
+  function losesWords(raw, s) {
+    var ly = raw.lyrics || {};
+    if (typeof raw.title === 'string' && raw.title.length > 80) return true;
+    if (Array.isArray(raw.scraps) && raw.scraps.filter(Boolean).join() !== s.scraps.join()) return true;
+    return SECTION_KEYS.some(function (k) {
+      return Array.isArray(ly[k]) && ly[k].some(function (line, i) { return typeof line === 'string' && line.trim() && line !== s.lyrics[k][i]; });
+    });
   }
 
-  /* Returns {songs: [...normalized], errors: [...]} */
+  /* Returns {songs: [...normalized], errors: [...], shortened: [titles whose words did not all fit]} */
   function importText(text) {
     var data;
     try { data = JSON.parse(text); } catch (e) { return { songs: [], errors: ['That file is not valid JSON.'] }; }
@@ -467,13 +735,17 @@
     else if (data && data.song) list = [data.song];
     else if (data && data.lyrics && data.melody) list = [data];
     else return { songs: [], errors: ['That file does not look like a Songwriting House backup.'] };
-    var songs = [], errors = [];
+    var songs = [], errors = [], shortened = [];
     list.forEach(function (raw, i) {
       if (futureSong(raw)) { errors.push('Song ' + (i + 1) + ' needs a newer version of Songwriting House. Keep this backup file until you have it.'); return; }
       var s = normalizeSong(raw);
+      if (Array.isArray(raw)) s = null;
+      if (s && losesWords(raw, s)) shortened.push(s.title);
       if (s) songs.push(s); else errors.push('Song ' + (i + 1) + ' could not be read.');
     });
-    return { songs: songs, errors: errors };
+    var unreadable = data.unreadable && typeof data.unreadable === 'object' ? Object.keys(data.unreadable).length : 0;
+    for (var u = 0; u < unreadable; u++) errors.push('This backup also holds a damaged record. Keep the file.');
+    return { songs: songs, errors: errors, shortened: shortened };
   }
 
   /* Plain-text lyric & chord sheet. */
@@ -520,7 +792,7 @@
   }
 
   return {
-    SCHEMA: SCHEMA, KEY_SONGS: KEY_SONGS, SECTION_KEYS: SECTION_KEYS, MELODY_KEYS: MELODY_KEYS, KEY_IDS: KEY_IDS, MIX_PARTS: MIX_PARTS, KEY_PROFILE: KEY_PROFILE, ROOM_ORDER: ROOM_ORDER,
+    SCHEMA: SCHEMA, KEY_SONGS: KEY_SONGS, NOTE_PREFIX: NOTE_PREFIX, NOTE_MS: NOTE_MS, SECTION_KEYS: SECTION_KEYS, MELODY_KEYS: MELODY_KEYS, KEY_IDS: KEY_IDS, MIX_PARTS: MIX_PARTS, KEY_PROFILE: KEY_PROFILE, ROOM_ORDER: ROOM_ORDER,
     LEAD_SOUNDS: LEAD_SOUNDS, CHORD_SOUNDS: CHORD_SOUNDS, GROOVES: GROOVES, BLOCK_TYPES: BLOCK_TYPES,
     uid: uid, createSong: createSong, normalizeSong: normalizeSong, cloneSong: cloneSong, duplicateSong: duplicateSong,
     roomReady: roomReady, roomUnlocked: roomUnlocked, advanceReached: advanceReached, progress: progress, hasText: hasText,

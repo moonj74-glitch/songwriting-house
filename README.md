@@ -42,7 +42,9 @@ it never grades a song.
 ## Development
 
 ```
-node --test tests/unit.test.js     # pure logic: music, lyrics, storage, stamps
+npm test                           # pure logic: music, lyrics, storage, stamps, two tabs at once
+node tests/tabs.e2e.js             # two real tabs, full storage, damaged and newer records
+node tests/drafts.e2e.js           # drafts whose song was deleted or upgraded elsewhere
 node tests/e2e.js --shots shots/   # full browser walk-through (needs Playwright + Chromium)
 node tools/build-single.js         # writes dist/songwriting-house.html
 node tools/build-artifact.js       # writes dist/songwriting-house-artifact.html (claude.ai page build)
@@ -62,3 +64,33 @@ Songs written in v0.1 open in v1.0 unchanged (new fields get defaults).
 Songs are stored under the `swh.songs.v1` key and progress under `swh.profile.v1`
 in `localStorage`. Clearing site data removes them, so use **Download backup**.
 Backups are JSON (`format: "swh-songs"`) and can be re-imported from the Song Shelf.
+
+If the browser refuses a save, or the song was deleted in another tab or saved by a
+newer version, the changes stay on the Song Shelf marked **Not saved**, and
+"Download all songs" includes them. A deleted song never comes back by itself:
+the player can save the changes as a new song or discard them. A stored record that
+is not a song at all is left exactly as it is, and goes into the backup beside the
+songs under `unreadable`.
+
+### Two tabs at once
+
+All songs share one storage key, and browsers have no lock that also works while a
+page is closing. So each save first writes a short note under its own key
+(`swh.songs.note.…`), then the shelf. If two tabs write in the same instant and one
+write misses the other, the notes show it, and either tab or the next visit repairs
+the shelf. Notes are removed after a few seconds. The songs key and the format of
+the songs in it have not changed.
+
+What this does not cover:
+
+- **An older version of the game open in another tab** writes no notes. If it and
+  this version save in the same instant, one song can still be lost, as before.
+- **Storage so full that a note does not fit.** The song is still saved, without
+  that protection.
+- **A tab frozen in the middle of a save for more than about three seconds**, while
+  another tab saves.
+- **Clearing site data** removes everything, including notes.
+- When both tabs edit the same song at the same moment, both versions are kept. Now
+  and then there can be an extra "(other tab)" copy. Nothing is merged or deleted
+  automatically.
+- Tested in Chromium only. Safari on a real iPhone has not been tested.

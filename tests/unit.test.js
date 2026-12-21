@@ -397,7 +397,10 @@ test('two open tabs never erase each other\'s songs', () => {
   assert.equal(stored[one.id].lyrics.verse1[0], 'edited again in tab A');
   assert.equal(tabA.count(), 2, 'tab A now also lists the song made in tab B');
   // deleting in one tab does not resurrect or erase the other song
-  tabB.remove(one.id);
+  assert.equal(tabB.remove(one.id), false, 'tab B has not seen the newest edit yet');
+  assert.equal(tabB.lastRemoveError, 'changed');
+  assert.equal(tabB.get(one.id).lyrics.verse1[0], 'edited again in tab A', 'and now it has');
+  assert.equal(tabB.remove(one.id), true);
   assert.deepEqual(Object.keys(JSON.parse(storage.getItem(S.KEY_SONGS))), [two.id]);
 });
 
@@ -619,7 +622,11 @@ test('a newer-schema song is read-only and remains exact in the downloadable lib
   assert.equal(lib.remove(future.id),false);
   assert.equal(lib.importSong(future),false);
   const all = JSON.parse(S.exportSongs(lib.allForExport()));
-  assert.deepEqual(all.songs,[future]);
+  assert.deepEqual(all.songs.filter(s=>s.schema===9),[future]);
+  // The refused edit is in the backup too, under an id of its own, so neither replaces the other.
+  const refused = all.songs.filter(s=>s.schema!==9);
+  assert.deepEqual(refused.map(s=>s.title),['Old client']);
+  assert.notEqual(refused[0].id,future.id);
   assert.deepEqual(JSON.parse(mem.getItem(S.KEY_SONGS))[future.id],future);
   const newerBackup = S.importText(JSON.stringify({format:'swh-songs',formatVersion:9,songs:[future]}));
   assert.equal(newerBackup.songs.length,0);
@@ -682,7 +689,7 @@ test('residuals: numeric-string newer schema is preserved; mixed v2 wrapper roun
   assert.match(S.importText(JSON.stringify({formatVersion:'9', songs:[]})).errors[0], /newer version/);
   // "Download all songs" writes a formatVersion 2 wrapper that may hold newer records: current songs still import.
   const back = S.importText(S.exportSongs(lib.allForExport()));
-  assert.equal(back.songs.length, 2);
+  assert.equal(back.songs.length, 3, 'two older songs and the refused edit');
   assert.equal(back.errors.length, 1);
 });
 
