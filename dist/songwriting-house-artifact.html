@@ -1988,15 +1988,26 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
       mixed: bool(st.mixed), sketched: bool(st.sketched), spoken: bool(st.spoken),
       sparkChords: str(st.sparkChords, 200) // the Song Spark's chords, so they earn no stamps until changed
     };
-    return s;
+    return carryUnknown(s, raw);
   }
 
   /* A long title is shortened, never its ending: the ending is what tells two versions apart. */
   function withSuffix(title, suffix) { return (title || 'Untitled Song').slice(0, 80 - suffix.length) + suffix; }
-  /* Saved by a version that knows this schema but stored something this one does not: carry it along untouched. */
+  function isPlainObject(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
+  /* Saved by a version that knows this schema but stored something this one does not: carry it along
+     untouched - absent top-level keys, and absent keys inside the plain-object sections (lyrics,
+     flags, stats, ...). Known fields this version intentionally edits are never overwritten, arrays
+     are never touched or interpreted, and __proto__ is never written. */
   function carryUnknown(copy, raw) {
     Object.keys(raw || {}).forEach(function (k) {
-      if (k !== '__proto__' && !Object.prototype.hasOwnProperty.call(copy, k)) copy[k] = raw[k];
+      if (k === '__proto__') return;
+      if (!Object.prototype.hasOwnProperty.call(copy, k)) { copy[k] = raw[k]; return; }
+      var c = copy[k], r = raw[k];
+      if (isPlainObject(c) && isPlainObject(r)) {
+        Object.keys(r).forEach(function (nk) {
+          if (nk !== '__proto__' && !Object.prototype.hasOwnProperty.call(c, nk)) c[nk] = r[nk];
+        });
+      }
     });
     return copy;
   }
