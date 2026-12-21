@@ -459,7 +459,7 @@
     else return { songs: [], errors: ['That file does not look like a Songwriting House backup.'] };
     var songs = [], errors = [];
     list.forEach(function (raw, i) {
-      if (futureSong(raw)) { errors.push('Song ' + (i + 1) + ' requires a newer version of Songwriting House.'); return; }
+      if (futureSong(raw)) { errors.push('Song ' + (i + 1) + ' needs a newer version of Songwriting House. Keep this backup file until you have it.'); return; }
       var s = normalizeSong(raw);
       if (s) songs.push(s); else errors.push('Song ' + (i + 1) + ' could not be read.');
     });

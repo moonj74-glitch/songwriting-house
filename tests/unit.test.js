@@ -778,3 +778,12 @@ test('changing key order alone is not a second edit', () => {
   mem.setItem(S.KEY_SONGS,JSON.stringify(map));
   assert.ok(lib.save(song)); assert.equal(lib.count(),1);
 });
+
+test('a backup with one song from a newer version brings in the others and says to keep the file', () => {
+  const now = S.normalizeSong({ title: 'Mine now' });
+  const mixed = JSON.stringify({ formatVersion: 2, songs: [now, { schema: 9, id: 'later', title: 'Later' }] });
+  const r = S.importText(mixed);
+  assert.deepEqual(r.songs.map((s) => s.title), ['Mine now']);
+  assert.equal(r.errors.length, 1);
+  assert.match(r.errors[0], /Song 2 needs a newer version.*Keep this backup file/);
+});
