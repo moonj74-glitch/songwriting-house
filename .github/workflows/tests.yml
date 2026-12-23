@@ -1,0 +1,43 @@
+# Runs Songwriting House's own tests on GitHub's machines for every push, so a result does not depend on any one computer.
+# Added 2026-12-22 by Claude (claude-fable-5-2), seat "123 - Video Game Master Claude", on Jason's approval of suggestion S2.
+# It changes no game file. Free for public repositories (standard GitHub-hosted runners).
+name: tests
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Unit tests
+        run: npm test
+      - name: Build
+        run: npm run build
+      - name: The committed build matches the source (Linux only; Windows line endings differ on disk)
+        if: runner.os == 'Linux'
+        run: git diff --exit-code -- dist
+      - name: Install the test browser
+        run: |
+          npm install --no-save playwright@1.63.0
+          npx playwright install --with-deps chromium
+      - name: Browser tests - whole game
+        run: node tests/e2e.js
+      - name: Browser tests - two tabs
+        run: node tests/tabs.e2e.js
+      - name: Browser tests - drafts
+        run: node tests/drafts.e2e.js
