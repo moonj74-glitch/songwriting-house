@@ -36,8 +36,14 @@ jobs:
           npm install --no-save playwright@1.63.0
           npx playwright install --with-deps chromium
       - name: Browser tests - whole game
+        env:
+          NODE_OPTIONS: --require ./.github/use-installed-chrome.cjs
         run: node tests/e2e.js
       - name: Browser tests - two tabs
+        env:
+          NODE_OPTIONS: --require ./.github/use-installed-chrome.cjs
         run: node tests/tabs.e2e.js
       - name: Browser tests - drafts
+        env:
+          NODE_OPTIONS: --require ./.github/use-installed-chrome.cjs
         run: node tests/drafts.e2e.js
