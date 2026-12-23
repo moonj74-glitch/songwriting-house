@@ -27,15 +27,18 @@ jobs:
       - name: Unit tests
         run: npm test
       - name: Build
+        if: always()
         run: npm run build
       - name: The committed build matches the source (Linux only; Windows line endings differ on disk)
-        if: runner.os == 'Linux'
+        if: always() && runner.os == 'Linux'
         run: git diff --exit-code -- dist
       - name: Install the test browser
+        if: always()
         run: |
           npm install --no-save playwright@1.63.0
           npx playwright install --with-deps chromium
       - name: Browser tests - whole game
+        if: always()
         run: node tests/e2e.js
       - name: Browser tests - two tabs (only where the file exists)
         if: hashFiles('tests/tabs.e2e.js') != ''
