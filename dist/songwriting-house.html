@@ -7971,6 +7971,16 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
   SWH.Rooms = SWH.Rooms || {};
   document.addEventListener('DOMContentLoaded', function () { App.init(); });
 
+  /* The top bar stays on screen, so whatever the keyboard reaches must stop below it, not under it (1.0.4). Its height changes with
+     the window, the text size and the page, so it is measured. */
+  document.addEventListener('DOMContentLoaded', function () {
+    var bar = document.getElementById('topbar'), set = function () { document.documentElement.style.scrollPaddingTop = (bar.offsetHeight ? bar.offsetHeight + 10 : 0) + 'px'; };
+    if (!bar) return;
+    if (window.ResizeObserver) new ResizeObserver(set).observe(bar);
+    window.addEventListener('resize', set);
+    set();
+  });
+
   /* Offline play: after one visit the game opens without a connection (sw.js; songs are not touched). Only on a website; on this
      computer's own address only when a test asks, so files being worked on are never answered from a kept copy. */
   try {

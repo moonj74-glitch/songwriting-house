@@ -15,6 +15,10 @@ After one visit to the website the game opens without a connection, on a very sl
 website first, so a new version shows at the first visit, and a half-published version never replaces the whole copy kept before.
 Songs, recordings and settings are not touched. Keep changing every `?v=` together when the game changes; `sw.js` itself does not need
 to change. On this computer's own address it starts only with `?offline-test`. Test: `tests/offline.e2e.js` (11 checks, Chromium).
+
+What the keyboard reaches no longer stops under the top bar (up to 20 of 30 stops in the Melody room did, going backward).
+Test: `tests/keyboard.e2e.js` (11 checks; fails on 1.0.3).
+
 Not checked: Safari, a real iPhone, the real website.
 
 ## 1.0.3 (test version, not published)

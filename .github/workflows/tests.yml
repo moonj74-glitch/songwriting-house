@@ -62,3 +62,8 @@ jobs:
         env:
           NODE_OPTIONS: --require ./.github/use-installed-chrome.cjs
         run: node tests/offline.e2e.js
+      - name: Browser tests - keyboard and the top bar
+        if: always()
+        env:
+          NODE_OPTIONS: --require ./.github/use-installed-chrome.cjs
+        run: node tests/keyboard.e2e.js
