@@ -18,7 +18,7 @@
   var BARS_PER_SECTION = 4;
   var STEP_BEATS = BEATS_PER_BAR / STEPS_PER_BAR;
   var SECTION_BEATS = BEATS_PER_BAR * BARS_PER_SECTION;
-  var ROWS = 12;                  // scale degrees 0..11 (do .. sol, an octave and a half)
+  var ROWS = 12;                  // scale degrees 0..11 (do .. sol, an octave plus a fifth)
   var SCALE_STEPS = [0, 2, 4, 5, 7, 9, 11];
   var SOLFEGE = ['do', 're', 'mi', 'fa', 'sol', 'la', 'ti'];
   var PITCH_COLORS = ['#ff6b6b', '#ff9f43', '#ffd23f', '#3ddc97', '#4cc9f0', '#6b8cff', '#b57bff'];
@@ -313,10 +313,10 @@
     var pts = [];
     (bars || []).forEach(function (b, bi) { (b || []).forEach(function (n) { pts.push({ t: bi * STEPS_PER_BAR + n.s, l: n.l, p: n.p, bar: bi }); }); });
     if (!pts.length) return { points: [], count: 0 };
-    var steps = 0, leaps = 0, repeats = 0;
+    var steps = 0, skips = 0, leaps = 0, repeats = 0;
     for (var i = 1; i < pts.length; i++) {
       var d = Math.abs(pts[i].p - pts[i - 1].p);
-      if (d === 0) repeats++; else if (d <= 1) steps++; else if (d >= 3) leaps++; else steps++;
+      if (d === 0) repeats++; else if (d === 1) steps++; else if (d === 2) skips++; else leaps++;
     }
     var hi = pts.reduce(function (m, x) { return x.p > m.p ? x : m; }, pts[0]);
     var lo = pts.reduce(function (m, x) { return x.p < m.p ? x : m; }, pts[0]);
@@ -333,7 +333,7 @@
     var moves = Math.max(1, pts.length - 1);
     return {
       points: pts, count: pts.length, range: hi.p - lo.p + 1, high: hi, low: lo,
-      stepShare: (steps) / moves, leaps: leaps, repeats: repeats, contour: contour
+      stepShare: steps / moves, skipShare: skips / moves, skips: skips, leaps: leaps, repeats: repeats, contour: contour
     };
   }
 

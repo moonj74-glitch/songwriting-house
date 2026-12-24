@@ -48,6 +48,9 @@
 
   var state = { playing: false, beat: 0, rendered: null, from: 0, lastLoc: null, loop: false, noteMap: null, karaokeKey: '' };
   var app, shell, guide, refs;
+  /* The audio file being made, if any. Kept outside the room so leaving and coming back
+     shows its progress instead of starting a second one (two at once is heavy on phones). */
+  var wavJob = null;
   function song() { return app.song; }
   function settings() { return app.profile.settings; }
 
@@ -258,14 +261,6 @@
 
   /* ---------------- Sing-along stage: big lyrics for actually singing ---------------- */
   var stageEl = null;
-  function stageKey(e) {
-    if (e.key === 'Escape') { e.preventDefault(); closeStage(); return; }
-    if (e.key === 'Tab' && stageEl) { // keep Tab on the stage's two buttons, like other dialogs
-      var f = [stageEl.play, stageEl.close], i = f.indexOf(document.activeElement);
-      e.preventDefault();
-      f[i === -1 ? 0 : (i + 1) % 2].focus();
-    }
-  }
   function openStage() {
     closeStage();
     var prev = document.activeElement;
@@ -289,8 +284,9 @@
       h('div', { class: 'sing-middle' }, chord, cur, next),
       band, bar, h('div', { class: 'sing-controls' }, playBtn, closeBtn));
     document.body.appendChild(ov);
-    document.addEventListener('keydown', stageKey, true);
-    stageEl = { ov: ov, cur: cur, next: next, chord: chord, sect: sect, fill: fill, play: playBtn, close: closeBtn, key: null, prev: prev, band: members, beat: -1 };
+    // Keep Tab inside the stage and let Escape close it (shared with the other dialogs).
+    var trap = UI.trapFocus(ov, { onEscape: closeStage });
+    stageEl = { trap: trap, ov: ov, cur: cur, next: next, chord: chord, sect: sect, fill: fill, play: playBtn, close: closeBtn, key: null, prev: prev, band: members, beat: -1 };
     updateStage(null, state.beat || 0, -1);
     playBtn.focus();
   }
@@ -298,7 +294,7 @@
     if (!stageEl) return;
     var prev = stageEl.prev;
     stageEl.ov.remove();
-    document.removeEventListener('keydown', stageKey, true);
+    stageEl.trap.release();
     stageEl = null;
     UI.restoreFocus(prev);
   }
@@ -487,31 +483,57 @@
     var saved = s.flags.saved;
     el.appendChild(h('p', { class: 'small' }, saved ? 'This song is on your Song Shelf and keeps saving as you work.' : 'Your work autosaves on this device. Press Save to put it on your Song Shelf.'));
     var wavBtn = SWH.NO_DOWNLOADS ? h('p', { class: 'small muted' }, 'Saving an audio file works in the downloadable version of the game, not on this page.') :
-      h('button', { type: 'button', class: 'btn', 'data-test': 'export-wav', onclick: function (e) {
-        var btn = e.currentTarget;
-        btn.disabled = true;
-        btn.textContent = 'Making your audio file…';
-        A.renderWav(M.renderSong(song()), { tempo: song().tempo, onProgress: function (f) { btn.textContent = 'Making your audio file… ' + Math.round(f * 100) + '%'; } }).then(function (blob) {
-          UI.downloadBlob(S.safeFileStem(song().title) + '.wav', blob);
-          UI.toast('Audio file ready: ' + Math.round(blob.size / 1024) + ' KB.', 'good');
-        }, function () { UI.toast('This browser could not make an audio file.', 'warn'); })
-          .then(function () { if (document.body.contains(btn)) renderSave(); });
-      } }, 'Save audio file (.wav)');
+      wavJob ? h('div', { class: 'wav-job' },
+        h('button', { type: 'button', class: 'btn', 'data-test': 'export-wav', disabled: true }, wavLabel(wavJob)),
+        h('button', { type: 'button', class: 'btn btn-small', 'data-test': 'export-wav-cancel', onclick: function () {
+          if (wavJob) wavJob.cancelled = true;
+          wavJob = null;
+          UI.toast('Audio file cancelled.');
+          renderSave();
+          var again = refs.save.querySelector('[data-test="export-wav"]');
+          if (again) again.focus();
+        } }, 'Cancel')) :
+      h('button', { type: 'button', class: 'btn', 'data-test': 'export-wav', onclick: startWav }, 'Save audio file (.wav)');
     el.appendChild(h('div', { class: 'stack' },
       h('button', { type: 'button', class: 'btn btn-primary', 'data-test': 'studio-save', onclick: function () { app.saveToShelf(); renderSave(); renderChecklist(); app.renderRoomNav('studio', shell.nav); } }, saved ? 'Save again' : 'Save to my Song Shelf'),
       wavBtn,
       h('button', { type: 'button', class: 'btn', 'data-test': 'export-json', onclick: function () {
         app.flushSave(true);
-        UI.downloadText(S.safeFileStem(s.title) + ' backup.json', S.exportSongs([song()]));
+        UI.downloadText(S.safeFileStem(song().title) + ' backup.json', S.exportSongs([song()]));
         if (!SWH.NO_DOWNLOADS) UI.toast('Backup file created. You can import it from the Song Shelf.');
       } }, SWH.NO_DOWNLOADS ? 'Copy backup (.json)' : 'Download backup (.json)'),
       h('button', { type: 'button', class: 'btn', 'data-test': 'export-txt', onclick: function () {
-        UI.downloadText(S.safeFileStem(s.title) + ' lyric sheet.txt', S.songToText(song()), 'text/plain');
+        UI.downloadText(S.safeFileStem(song().title) + ' lyric sheet.txt', S.songToText(song()), 'text/plain');
       } }, SWH.NO_DOWNLOADS ? 'Show lyric sheet (.txt)' : 'Download lyric sheet (.txt)'),
       h('button', { type: 'button', class: 'btn', 'data-test': 'copy-txt', onclick: function () {
         UI.copyText(S.songToText(song())).then(function (ok) { UI.toast(ok ? 'Lyric sheet copied.' : 'Copy did not work here. Try the lyric sheet button.'); });
       } }, 'Copy lyric sheet'),
       h('button', { type: 'button', class: 'btn btn-ghost', 'data-test': 'studio-new', onclick: function () { app.promptNewSong(); } }, 'Start a new song')));
+  }
+
+  function wavLabel(job) { return 'Making your audio file…' + (job.pct ? ' ' + job.pct + '%' : ''); }
+  function startWav() {
+    var s0 = song(), job = wavJob = { cancelled: false, pct: 0, id: s0.id, title: s0.title };
+    renderSave();
+    var cancelBtn = refs.save.querySelector('[data-test="export-wav-cancel"]');
+    if (cancelBtn) cancelBtn.focus();
+    A.renderWav(M.renderSong(s0), { tempo: s0.tempo, isCancelled: function () { return job.cancelled; }, onProgress: function (f) {
+      job.pct = Math.round(f * 100);
+      var btn = wavJob === job && refs && refs.save.querySelector('[data-test="export-wav"]');
+      if (btn && document.body.contains(btn)) btn.textContent = wavLabel(job);
+    } }).then(function (blob) {
+      if (job.cancelled) return;
+      var cur = app.song, name = cur && cur.id === job.id ? cur.title : job.title;
+      UI.downloadBlob(S.safeFileStem(name) + '.wav', blob);
+      UI.toast('Audio file ready: ' + Math.round(blob.size / 1024) + ' KB.', 'good');
+    }, function (err) {
+      if (job.cancelled || (err && err.cancelled)) return; // the Cancel button already said so
+      UI.toast('This browser could not make an audio file.', 'warn');
+    }).then(function () {
+      if (wavJob !== job) return;
+      wavJob = null;
+      if (refs && document.body.contains(refs.save)) renderSave();
+    });
   }
 
   function renderChecklist() {

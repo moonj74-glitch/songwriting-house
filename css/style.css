@@ -59,7 +59,11 @@ main {
 .eyebrow { text-transform: uppercase; letter-spacing: .08em; font-size: .74rem; font-weight: 800; color: var(--ink-soft); margin: 0 0 .25em; }
 .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
 .stack { display: flex; flex-direction: column; gap: 8px; }
+.wav-job { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.wav-job > .btn:first-child { flex: 1 1 auto; }
 .hint { margin: 0; color: var(--ink-soft); }
+.kbd-hint { margin-top: 4px; }
+@media (hover: none) and (pointer: coarse) { .kbd-hint { display: none; } }
 .warn-note { background: #fff1d6; border: 2px dashed #e0a43c; border-radius: 12px; padding: 8px 10px; font-size: .9rem; margin-top: 10px; }
 
 /* ---------------- Buttons & inputs ---------------- */
@@ -77,12 +81,14 @@ main {
 
 .btn:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); }
 .btn:disabled { opacity: .45; cursor: not-allowed; box-shadow: none; }
-.btn-primary { background: var(--coral); color: #fff; border-color: var(--coral-dark); box-shadow: 0 3px 0 var(--coral-dark); text-shadow: 0 1px 0 rgba(0, 0, 0, .15); }
+/* Darker coral and teal so white button text passes WCAG AA contrast (4.9:1 and 6.2:1). */
+.btn-primary { background: var(--coral-dark); color: #fff; border-color: #8a2f1a; box-shadow: 0 3px 0 #8a2f1a; text-shadow: 0 1px 0 rgba(0, 0, 0, .15); }
 
-.btn-primary:active:not(:disabled) { box-shadow: 0 1px 0 var(--coral-dark); }
+.btn-primary:active:not(:disabled) { box-shadow: 0 1px 0 #8a2f1a; }
 .btn-play { background: #e8fbf6; border-color: #12796d; box-shadow: 0 3px 0 #12796d; color: #0d5c53; }
 
-.btn-primary.btn-play { background: var(--teal); color: #fff; border-color: #0d6d63; box-shadow: 0 3px 0 #0d6d63; }
+.btn-primary.btn-play { background: #0d6d63; color: #fff; border-color: #084a43; box-shadow: 0 3px 0 #084a43; }
+.btn-primary.btn-play:active:not(:disabled) { box-shadow: 0 1px 0 #084a43; }
 .btn-ghost { background: transparent; box-shadow: none; border-color: rgba(43, 33, 64, .35); }
 .btn-danger { background: #e5484d; border-color: #9b1c21; box-shadow: 0 3px 0 #9b1c21; color: #fff; }
 .btn-danger-ghost { color: #b4232a; border-color: #b4232a; box-shadow: 0 3px 0 #b4232a; }
@@ -156,7 +162,7 @@ main {
 /* ---------------- Top bar ---------------- */
 .topbar {
   position: sticky; top: env(safe-area-inset-top, 0px); z-index: 20;
-  display: flex; align-items: center; gap: 10px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
   padding-block: 8px;
   padding-left: max(12px, env(safe-area-inset-left, 0px));
   padding-right: max(12px, env(safe-area-inset-right, 0px));
@@ -185,6 +191,9 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .tb-save--saving { background: #fff1c9; }
 .tb-save--saved { background: #d6f5e9; color: #0d5c53; }
 .tb-save--error { background: #ffd9d9; color: #9b1c21; }
+.save-banner { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; padding: 8px 12px; border: 2px solid #9b1c21; border-radius: 12px; background: #ffd9d9; color: #5c1014; }
+.save-banner[hidden] { display: none; }
+.save-banner p { margin: 0; font-size: .9rem; }
 @media (max-width: 560px) {
   .tb-label { display: none; }
   .tb-brand { display: none; }
@@ -203,6 +212,12 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .toast--good { background: #0d6d63; }
 .toast--warn { background: #9b4a00; }
 .toast--stamp { background: #5b3fa6; }
+.toast.has-close { pointer-events: auto; display: flex; align-items: flex-start; gap: 10px; }
+.toast-close {
+  appearance: none; flex: none; margin: -6px -8px -6px 0; min-width: 44px; min-height: 44px; border: 0; border-radius: 10px;
+  background: rgba(255, 255, 255, .15); color: #fff; font: inherit; font-size: 1.3rem; line-height: 1; cursor: pointer;
+}
+.toast-close:focus-visible { outline: 3px solid #fff; outline-offset: 1px; }
 
 /* ---------------- Title screen ---------------- */
 .title-screen { display: grid; gap: 20px; padding: 20px 0; align-items: center; min-height: calc(100vh - 40px); }
@@ -445,7 +460,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .melody-context { display: grid; gap: 8px; margin-bottom: 10px; }
 .ctx-lyrics { display: grid; gap: 2px; }
 .ctx-line { margin: 0; font-size: 1.02rem; font-weight: 700; }
-.ctx-label { display: inline-block; font-size: .74rem; text-transform: uppercase; letter-spacing: .06em; color: var(--teal); margin-right: 8px; font-weight: 900; }
+.ctx-label { display: inline-block; font-size: .74rem; text-transform: uppercase; letter-spacing: .06em; color: #0d6d63; margin-right: 8px; font-weight: 900; }
 .ctx-info { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .brush-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
 .brush-label { font-weight: 800; font-size: .88rem; }
@@ -619,7 +634,8 @@ body.motion-reduced .mkey.pressed { transform: none; }
 .song-timeline { display: flex; gap: 4px; margin: 14px 0 8px; }
 .tl-seg { appearance: none; padding: 0; font: inherit; color: #fff; cursor: pointer; position: relative; flex: 1; min-width: 0; height: 42px; border-radius: 10px; background: rgba(255, 255, 255, .12); border: 2px solid var(--bc); overflow: hidden; }
 .tl-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: var(--bc); }
-.tl-label { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; height: 100%; font-size: .72rem; font-weight: 900; padding: 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 2px rgba(0, 0, 0, .6); }
+/* The label sits on a small dark plate so white text stays readable when a light section color fills the segment. */
+.tl-label { position: absolute; z-index: 1; left: 50%; top: 50%; transform: translate(-50%, -50%); max-width: calc(100% - 6px); box-sizing: border-box; font-size: .72rem; font-weight: 900; line-height: 1.3; padding: 1px 5px; border-radius: 6px; background: rgba(20, 14, 40, .72); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sheet { display: grid; gap: 12px; }
 .sheet-section { border-left: 6px solid var(--bc); padding: 4px 0 4px 12px; }
 .sheet-section h3 { font-size: .85rem; text-transform: uppercase; letter-spacing: .08em; margin: 0 0 4px; }
@@ -694,8 +710,9 @@ body.motion-reduced .mkey.pressed { transform: none; }
 /* Hover only on devices that really hover, so taps on phones do not leave sticky highlights. */
 @media (hover: hover) {
   .btn:hover { background: #fff6e8; }
-  .btn-primary:hover { background: #ff6a45; }
+  .btn-primary:hover { background: #b03e23; }
   .btn-play:hover { background: #d4f6ec; }
+  .btn-primary.btn-play:hover { background: #0a5c54; }
   .chip:hover { background: #ffefd6; border-color: var(--ink); }
   .room-door:hover { border-color: rgba(255, 255, 255, .9); background: rgba(255, 255, 255, .12); }
   .cell:hover { background: #e9f7ff; }
@@ -711,6 +728,7 @@ button, a, label { -webkit-tap-highlight-color: transparent; }
 /* ---------------- 1.0 additions ---------------- */
 .section-head { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: flex-start; justify-content: space-between; }
 .section-head .section-intro { flex: 1; min-width: 220px; }
+.section-head .lyric-hist { margin-top: 0; }
 .spark-rule { background: #efe7ff; border: 2px dashed var(--violet); border-radius: 12px; padding: 8px 12px; font-size: .95rem; }
 .spark-card { text-align: center; }
 .spark-big { font-size: 1.6rem; font-weight: 900; margin-bottom: .3em; }
@@ -746,6 +764,22 @@ button, a, label { -webkit-tap-highlight-color: transparent; }
 .note-name { font-size: .72rem; }
 body.text-large { font-size: 19.5px; }
 body.text-large .roll { grid-template-rows: 28px repeat(12, 36px); }
+
+/* Bigger touch targets on phones and tablets (Apple suggests about 44px). */
+@media (pointer: coarse) {
+  .btn-mini, .link-btn { min-height: 44px; }
+  .btn-mini { min-width: 44px; }
+  /* Room dots: 44px tall to tap; kept a little narrower so all five still fit beside the song title. */
+  .dot-btn { width: 34px; height: 44px; margin-block: -10px; }
+  .roll, body.text-large .roll { grid-template-rows: 28px repeat(12, 40px); }
+  /* Room objects keep their look; an invisible 44 x 44 area around each makes it easier to tap. */
+  .room-props button.prop { position: relative; }
+  .room-props button.prop::after { content: ""; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%); }
+}
+/* Wide touch screens (tablets, phones turned sideways) have room for full 44 x 44 room dots. */
+@media (pointer: coarse) and (min-width: 760px) {
+  .dot-btn { width: 44px; }
+}
 body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition: none !important; }
 
 .syl-ref { min-width: 74px; }

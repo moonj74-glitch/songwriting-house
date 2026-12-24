@@ -33,14 +33,60 @@
   }
   function clear(el) { while (el && el.firstChild) el.removeChild(el.firstChild); return el; }
 
-  var toastTimer = null;
-  function toast(msg, kind) {
+  /* Toasts queue so a warning is never wiped by the next message before it can be read.
+     Routine messages may replace a routine one; warnings and stamps wait their turn,
+     stay longer, can be closed, and pause while hovered or focused. Errors stay until closed. */
+  var toastTimer = null, toastCur = null, toastQueue = [], toastBound = false;
+  var TOAST_MS = { warn: 6000, stamp: 5000 };
+  function toastSticky(kind) { return kind === 'warn' || kind === 'stamp' || kind === 'error'; }
+  function toastHide() {
+    var el = document.getElementById('toast');
+    clearTimeout(toastTimer);
+    toastCur = null;
+    if (el) el.className = 'toast';
+    if (toastQueue.length) { var n = toastQueue.shift(); toastShow(n.msg, n.kind); }
+  }
+  function toastArm() {
+    clearTimeout(toastTimer);
+    if (!toastCur || toastCur.kind === 'error') return;
+    toastTimer = setTimeout(toastHide, TOAST_MS[toastCur.kind] || 3600);
+  }
+  function toastShow(msg, kind) {
     var el = document.getElementById('toast');
     if (!el) return;
-    el.textContent = msg;
-    el.className = 'toast show' + (kind ? ' toast--' + kind : '');
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { el.className = 'toast'; }, 3600);
+    if (!toastBound) {
+      toastBound = true;
+      var pause = function () { clearTimeout(toastTimer); };
+      el.addEventListener('mouseenter', pause);
+      el.addEventListener('focusin', pause);
+      el.addEventListener('mouseleave', toastArm);
+      el.addEventListener('focusout', toastArm);
+    }
+    toastCur = { msg: msg, kind: kind || '' };
+    clear(el);
+    el.appendChild(h('span', { class: 'toast-msg' }, msg));
+    if (toastSticky(kind)) el.appendChild(h('button', { type: 'button', class: 'toast-close', 'aria-label': 'Close message', onclick: toastHide }, '×'));
+    el.className = 'toast show' + (kind ? ' toast--' + kind : '') + (toastSticky(kind) ? ' has-close' : '');
+    toastArm();
+  }
+  function toast(msg, kind) {
+    msg = String(msg);
+    kind = kind || '';
+    if (toastCur && toastCur.msg === msg && toastCur.kind === kind) { toastArm(); return; }
+    if (toastQueue.some(function (t) { return t.msg === msg && t.kind === kind; })) return;
+    if (!toastCur || !toastSticky(toastCur.kind)) {
+      // Nothing important on screen: show now. A routine message waits if a warning is queued ahead of it.
+      if (!toastSticky(kind) && toastQueue.length) { toastQueue.push({ msg: msg, kind: kind }); return; }
+      toastShow(msg, kind);
+      return;
+    }
+    toastQueue.push({ msg: msg, kind: kind });
+    if (toastQueue.length > 5) {
+      // Keep the queue short: drop the oldest routine message first.
+      var i = -1;
+      toastQueue.some(function (t, k) { if (!toastSticky(t.kind)) { i = k; return true; } return false; });
+      toastQueue.splice(i === -1 ? 0 : i, 1);
+    }
   }
 
   var modalCount = 0;
@@ -58,6 +104,37 @@
     }
     if (t) { try { t.focus({ preventScroll: true }); } catch (e) { t.focus(); } }
   }
+  /* Open dialogs (modals and the sing-along stage) form a stack. Only the top one handles
+     Escape and Tab, so one Escape closes one dialog and Tab never leaves the top dialog. */
+  var layers = [];
+  function trapFocus(box, opts) {
+    opts = opts || {};
+    layers.push(box);
+    function onKey(e) {
+      if (layers[layers.length - 1] !== box) return;
+      if (e.key === 'Escape') {
+        if (!opts.onEscape) return;
+        e.preventDefault(); e.stopPropagation();
+        opts.onEscape();
+        return;
+      }
+      if (e.key === 'Tab') {
+        var f = focusables(box);
+        if (!f.length) return;
+        var i = f.indexOf(document.activeElement); // -1 when focus is on a non-tabbable spot such as a heading
+        if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); }
+        else if (!e.shiftKey && (i === f.length - 1 || i === -1 && !box.contains(document.activeElement))) { e.preventDefault(); f[0].focus(); }
+      }
+    }
+    document.addEventListener('keydown', onKey, true);
+    return {
+      release: function () {
+        var k = layers.indexOf(box);
+        if (k !== -1) layers.splice(k, 1);
+        document.removeEventListener('keydown', onKey, true);
+      }
+    };
+  }
   function modal(opts) {
     var id = 'modal-title-' + (++modalCount);
     var prev = document.activeElement;
@@ -74,7 +151,7 @@
       if (closed) return;
       closed = true;
       overlay.remove();
-      document.removeEventListener('keydown', onKey, true);
+      trap.release();
       restoreFocus(prev);
       if (opts.onClose) opts.onClose(result);
     }
@@ -87,18 +164,8 @@
     });
     box.appendChild(actions);
     overlay.appendChild(box);
-    function onKey(e) {
-      if (e.key === 'Escape' && opts.dismissible !== false) { e.preventDefault(); close(); return; }
-      if (e.key === 'Tab') {
-        var f = focusables(box);
-        if (!f.length) return;
-        var i = f.indexOf(document.activeElement); // -1 when focus is on a non-tabbable spot such as a heading
-        if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); }
-        else if (!e.shiftKey && (i === f.length - 1 || i === -1 && !box.contains(document.activeElement))) { e.preventDefault(); f[0].focus(); }
-      }
-    }
     overlay.addEventListener('click', function (e) { if (e.target === overlay && opts.dismissible !== false) close(); });
-    document.addEventListener('keydown', onKey, true);
+    var trap = trapFocus(box, { onEscape: opts.dismissible !== false ? function () { close(); } : null });
     document.body.appendChild(overlay);
     var api = { close: close, box: box, body: body };
     setTimeout(function () {
@@ -148,6 +215,10 @@
     return { el: el, say: say, setTips: function (t) { tips = t; tipIndex = 0; }, hasActions: function () { return acts.children.length > 0; } };
   }
 
+  /* SWH.NO_DOWNLOADS: nothing in this game sets it. A page that embeds the game where file downloads
+     are blocked (for example a sandboxed frame) can set window.SWH = { NO_DOWNLOADS: true } before the
+     scripts load. Then backups and lyric sheets open as text to copy, and the WAV button is replaced by
+     a short note. Left unset, downloads work normally. */
   function downloadText(filename, text, mime) {
     if (SWH.NO_DOWNLOADS) { showTextBox(filename, text); return; }
     var blob = new Blob([text], { type: mime || 'application/json' });
@@ -218,8 +289,10 @@
     return ok;
   }
 
+  /* True for the device setting or the game's own Options > Animation > Reduced. */
   function reducedMotion() {
-    return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (document.body && document.body.classList.contains('motion-reduced')) return true;
+    return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   }
 
   function confetti() {
@@ -244,6 +317,42 @@
   }
 
   /* Radio-style button group. options: [{value,label,sub?}] */
+  /* Arrow keys for radio groups and tab lists, with one tab stop per group (roving tabindex).
+     Moving with the arrows also chooses the item, like native radio buttons. Rooms usually redraw
+     after a choice, so focus is put back on the same item in the redrawn group. */
+  function rovingKeys(group, attr, vertical) {
+    function items(g) { return Array.prototype.filter.call(g.children, function (c) { return c.hasAttribute && c.hasAttribute(attr); }); }
+    var all = items(group);
+    var cur = all.filter(function (c) { return c.getAttribute('aria-checked') === 'true' || c.getAttribute('aria-selected') === 'true'; })[0] || all[0];
+    all.forEach(function (c) { c.setAttribute('tabindex', c === cur ? '0' : '-1'); });
+    group.addEventListener('keydown', function (e) {
+      var list = items(group).filter(function (c) { return !c.disabled; });
+      var i = list.indexOf(document.activeElement);
+      if (i === -1 || e.altKey || e.ctrlKey || e.metaKey) return;
+      var k = e.key, j;
+      if (k === 'ArrowRight' || (vertical && k === 'ArrowDown')) j = (i + 1) % list.length;
+      else if (k === 'ArrowLeft' || (vertical && k === 'ArrowUp')) j = (i - 1 + list.length) % list.length;
+      else if (k === 'Home') j = 0;
+      else if (k === 'End') j = list.length - 1;
+      else return;
+      e.preventDefault();
+      var target = list[j], val = target.getAttribute(attr), role = group.getAttribute('role'), label = group.getAttribute('aria-label');
+      list.forEach(function (c) { c.setAttribute('tabindex', c === target ? '0' : '-1'); });
+      target.focus();
+      target.click();
+      setTimeout(function () {
+        if (document.body.contains(target)) { if (document.activeElement !== target) target.focus(); return; }
+        var groups = document.querySelectorAll('[role="' + role + '"]');
+        for (var g = 0; g < groups.length; g++) {
+          if (groups[g].getAttribute('aria-label') !== label) continue;
+          var hit = items(groups[g]).filter(function (c) { return c.getAttribute(attr) === val; })[0];
+          if (hit) { hit.focus(); return; }
+        }
+      }, 0);
+    });
+    return group;
+  }
+
   function choiceGroup(label, options, value, onChange, cls) {
     var group = h('div', { class: 'choice-group ' + (cls || ''), role: 'radiogroup', 'aria-label': label });
     options.forEach(function (o) {
@@ -254,7 +363,7 @@
         onclick: function () { onChange(o.value); }
       }, h('span', { class: 'choice-label' }, o.label), o.sub ? h('span', { class: 'choice-sub' }, o.sub) : null));
     });
-    return group;
+    return rovingKeys(group, 'data-value', true);
   }
 
   var ICONS = {
@@ -272,7 +381,7 @@
   function icon(name) { return h('span', { class: 'ico', html: ICONS[name] || '' }); }
 
   SWH.UI = {
-    h: h, clear: clear, toast: toast, modal: modal, confirmBox: confirmBox, guide: guide,
+    h: h, clear: clear, toast: toast, modal: modal, trapFocus: trapFocus, rovingKeys: rovingKeys, confirmBox: confirmBox, guide: guide,
     downloadText: downloadText, downloadBlob: downloadBlob, showTextBox: showTextBox, copyText: copyText, canSpeak: canSpeak, speak: speak, stopSpeaking: stopSpeaking, confetti: confetti, formatDate: formatDate,
     choiceGroup: choiceGroup, icon: icon, reducedMotion: reducedMotion, restoreFocus: restoreFocus
   };

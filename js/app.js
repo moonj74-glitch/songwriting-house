@@ -2,8 +2,11 @@
 (function () {
   'use strict';
   var SWH = window.SWH, M = SWH.Music, S = SWH.Store, A = SWH.Audio, UI = SWH.UI, h = UI.h;
-  var VERSION = '1.0.0';
-  var UNDO_PART = { melody: 'melody', chords: 'chords', structure: 'arrangement' };
+  var VERSION = '1.0.3';
+  var UNDO_PART = { lyrics: 'lyrics', melody: 'melody', chords: 'chords', structure: 'arrangement' };
+  // Song fields each undo part restores. Lyric undo also restores scrap paper, so a line moved to scraps comes back once.
+  var UNDO_FIELDS = { lyrics: ['lyrics', 'scraps'] };
+  function undoFields(part) { return UNDO_FIELDS[part] || [part]; }
 
   var ROOMS = [
     { id: 'lyrics', name: 'Lyric Workshop', place: "Quill's Library", char: 'quill', where: 'upstairs on the left',
@@ -47,6 +50,7 @@
 
       var self = this;
       window.addEventListener('hashchange', function () { self.route(); });
+      document.addEventListener('keydown', function (e) { self.spaceKey(e); });
       document.addEventListener('visibilitychange', function () { if (document.hidden) { self.flushSave(); A.stop(); } });
       window.addEventListener('pagehide', function () { self.flushSave(); });
       // Closing or reloading would lose work that exists only in this tab: let the browser ask first.
@@ -128,6 +132,22 @@
       });
     },
 
+    /* Space in a room plays the room's main Play button, or stops what is playing. It only acts when focus
+       is not on something that uses Space itself (a field, button, link, grid or other control) and no
+       dialog is open. */
+    spaceKey: function (e) {
+      if (e.key !== ' ' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented || this.view !== 'room') return;
+      var t = e.target;
+      if (t && t.closest && t.closest('input, textarea, select, button, a, label, summary, [contenteditable], [role="button"], [role="tab"], [role="radio"], [role="checkbox"], [role="slider"], [role="grid"], [role="gridcell"], [role="listbox"], [role="option"], [role="menuitem"], [role="switch"], .roll')) return;
+      if (document.querySelector('[aria-modal="true"]')) return;
+      if (A.isPlaying()) { e.preventDefault(); A.stop(); return; }
+      var main = document.getElementById('main');
+      var btn = main && ['studio-play', 'play-arrangement', 'play-both', 'play-melody'].map(function (id) {
+        return main.querySelector('[data-test="' + id + '"]');
+      }).filter(function (b) { return b && !b.disabled; })[0];
+      if (btn) { e.preventDefault(); btn.click(); }
+    },
+
     /* ---------------- Routing ---------------- */
     /* Addresses are plain names (#house, #shelf, #lyrics ...) so they work
        everywhere, including hosts that only pass simple #names. The older
@@ -171,9 +191,14 @@
       else if (view === 'room') {
         var mod = SWH.Rooms[room];
         this.roomModule = mod;
-        var talk = this.crossTalk(room);
-        mod.mount(main, this);
-        if (talk && this.currentGuide) this.currentGuide.say(talk.msg, talk.actions);
+        try {
+          var talk = this.crossTalk(room);
+          mod.mount(main, this);
+          if (talk && this.currentGuide) this.currentGuide.say(talk.msg, talk.actions);
+        } catch (err) {
+          console.error(err);
+          this.roomSnag(main, mod, room);
+        }
       }
       this.updateTopbar();
       window.scrollTo(0, 0);
@@ -181,6 +206,20 @@
       // leave focus alone when the mount opened a dialog (a Concert opens the sing-along stage)
       if (heading && view !== 'title' && !document.querySelector('[aria-modal="true"]')) { heading.setAttribute('tabindex', '-1'); try { heading.focus({ preventScroll: true }); } catch (e) { heading.focus(); } }
       document.title = (view === 'room' ? this.roomInfo(room).name + ' · ' : view === 'shelf' ? 'Song Shelf · ' : '') + 'Songwriting House';
+    },
+    /* A room failed to open: never leave a half-built screen. The song is saved first. */
+    roomSnag: function (main, mod, room) {
+      var self = this, info = this.roomInfo(room);
+      if (mod && mod.unmount) { try { mod.unmount(); } catch (e) { /* ignore */ } }
+      this.roomModule = null;
+      this.currentGuide = null;
+      this.flushSave();
+      UI.clear(main);
+      main.appendChild(h('section', { class: 'panel room-snag', 'data-test': 'room-snag' },
+        h('h1', null, 'This room hit a snag'),
+        h('p', null, 'Something went wrong while opening the ' + (info ? info.name : 'room') + '. Your song is safe.'),
+        h('div', { class: 'stack' },
+          h('button', { type: 'button', class: 'btn btn-primary', 'data-test': 'snag-house', onclick: function () { self.go('house'); } }, 'Back to the house'))));
     },
     refreshView: function () {
       if (this.view === 'room') this.mount('room', this.room);
@@ -216,8 +255,9 @@
     },
     /*
      * Undo is per room and restores only that room's part of the song
-     * (melody, chords or arrangement). Lyrics, title, key, sounds and
-     * other rooms' work are never rolled back by an undo.
+     * (lyric lines with scrap paper, melody, chords or arrangement). Title, key,
+     * topic, sounds and other rooms' work are never rolled back by an undo.
+     * History lives in memory only; it is never saved.
      */
     undoPart: function () { return UNDO_PART[this.room] || null; },
     hist: function (part) { return this.history[part] || (this.history[part] = { undo: [], redo: [] }); },
@@ -226,18 +266,20 @@
       part = part || this.undoPart();
       if (!part || !this.song) return;
       var hs = this.hist(part);
-      hs.undo.push({ label: label, part: part, json: JSON.stringify(this.song[part]) });
+      hs.undo.push({ label: label, part: part, json: this.snapPart(part) });
       if (hs.undo.length > 40) hs.undo.shift();
       hs.redo = [];
     },
     canUndo: function () { var p = this.undoPart(); return !!p && this.hist(p).undo.length > 0; },
     canRedo: function () { var p = this.undoPart(); return !!p && this.hist(p).redo.length > 0; },
     undoLabel: function () { var p = this.undoPart(), u = p ? this.hist(p).undo : []; return u.length ? u[u.length - 1].label : ''; },
+    snapPart: function (part) { var s = this.song; return JSON.stringify(undoFields(part).map(function (f) { return s[f]; })); },
     applyPart: function (entry) {
-      var temp = JSON.parse(JSON.stringify(this.song));
-      temp[entry.part] = JSON.parse(entry.json);
+      var temp = JSON.parse(JSON.stringify(this.song)), vals = JSON.parse(entry.json), self = this;
+      var fields = undoFields(entry.part);
+      fields.forEach(function (f, i) { temp[f] = vals[i]; });
       var fixed = S.normalizeSong(temp);
-      this.song[entry.part] = fixed[entry.part];
+      fields.forEach(function (f) { self.song[f] = fixed[f]; });
       this.song.updatedAt = Date.now();
       S.advanceReached(this.song);
       this.scheduleSave();
@@ -248,7 +290,7 @@
       if (!p) return;
       var hs = this.hist(p), entry = hs.undo.pop();
       if (!entry) return;
-      hs.redo.push({ label: entry.label, part: p, json: JSON.stringify(this.song[p]) });
+      hs.redo.push({ label: entry.label, part: p, json: this.snapPart(p) });
       this.applyPart(entry);
       UI.toast('Undid: ' + entry.label);
     },
@@ -257,7 +299,7 @@
       if (!p) return;
       var hs = this.hist(p), entry = hs.redo.pop();
       if (!entry) return;
-      hs.undo.push({ label: entry.label, part: p, json: JSON.stringify(this.song[p]) });
+      hs.undo.push({ label: entry.label, part: p, json: this.snapPart(p) });
       this.applyPart(entry);
       UI.toast('Redid: ' + entry.label);
     },
@@ -313,21 +355,23 @@
       return ok;
     },
     saveProfile: function () { this.lib.saveProfile(this.profile); },
+    /* In a tab where the browser keeps nothing (private browsing, storage blocked), the song goes on
+       this tab's shelf: it still counts as saved so the tour can finish, and the toast says where it is. */
     saveToShelf: function () {
       var before = this.song.flags.saved, temporary = this.lib.temporary();
-      if (!temporary) this.song.flags.saved = true;
+      this.song.flags.saved = true;
       this.song.updatedAt = Date.now();
       var ok = this.flushSave(true);
       if (!ok) this.song.flags.saved = before;
-      if (ok && !temporary) {
+      if (ok) {
         S.advanceReached(this.song);
         this.checkStamps();
         this.updateTopbar();
         this.checkTutorial();
-        UI.toast('Saved "' + this.song.title + '" to your Song Shelf on this device.', 'good');
-      } else if (temporary) UI.toast('This song is in this tab only. Download a backup to keep a copy.', 'warn');
-      else if (this.lib.lastSaveError !== 'deleted') UI.toast('This browser would not save. Use "Download backup" to keep a copy.', 'warn');
-      return ok && !temporary;
+        if (temporary) UI.toast('This song is in this tab only. Download a backup to keep a copy.', 'warn');
+        else UI.toast('Saved "' + this.song.title + '" to your Song Shelf on this device.', 'good');
+      } else if (this.lib.lastSaveError !== 'deleted') UI.toast('This browser would not save. Use "Download backup" to keep a copy.', 'warn');
+      return ok;
     },
 
     checkStamps: function () {
@@ -358,20 +402,31 @@
       this.flushSave(true);
       var self = this;
       // Check after this moment, so a song that is just starting is seen as playing.
+      // If the device's audio clock stops moving (some web views, a stalled tab), don't wait forever:
+      // after 5 seconds with no progress, or with sound paused, show the celebration anyway.
+      // It also waits while a dialog is open (the sing-along stage, a question), so it never opens on top of one.
+      var lastBeat = null, stuckSince = 0, title = this.song.title;
       setTimeout(function waitForQuiet() {
-        if (A.isPlaying()) { setTimeout(waitForQuiet, 400); return; }
-        self.celebrate();
+        if (document.querySelector('[aria-modal="true"]')) { stuckSince = 0; setTimeout(waitForQuiet, 400); return; }
+        if (A.isPlaying()) {
+          var beat = A.currentBeat(), now = Date.now();
+          if (A.state() !== 'running' || beat === lastBeat) { if (!stuckSince) stuckSince = now; }
+          else stuckSince = 0;
+          lastBeat = beat;
+          if (!stuckSince || now - stuckSince < 5000) { setTimeout(waitForQuiet, 400); return; }
+        }
+        self.celebrate(title);
       }, 300);
       if (this.currentGuide) this.currentGuide.say('Your first song is saved and complete. Listen all the way through, then something new opens up.');
     },
 
-    celebrate: function () {
+    celebrate: function (title) {
       var self = this;
       UI.confetti();
       UI.modal({
         title: 'You wrote a song!', character: 'echo', className: 'modal--celebrate',
         body: [
-          h('p', null, '"' + this.song.title + '" is on your Song Shelf, with your words, your melody, your chords and your arrangement.'),
+          h('p', null, '"' + (title || this.song.title) + '" is on your Song Shelf, with your words, your melody, your chords and your arrangement.'),
           h('p', null, h('strong', null, 'Free Write is unlocked. '), 'From now on you can start songs that open every room at once, in any order. The guided tour is always there too.')
         ],
         actions: [
@@ -428,8 +483,13 @@
       this.resetHistory();
       this.profile.songsStarted++;
       this.profile.currentSongId = s.id;
-      this.dirty = true;
-      this.flushSave(true);
+      // A plain blank song waits in memory until its first change, so pressing New song and leaving
+      // does not leave empty "Untitled Song" records on the shelf. Its first change saves it as usual.
+      // Songs with a starting idea (a spark) and any storage trouble keep the old save-at-once path.
+      var lib = this.lib, wait = !extra && lib.available() && !lib.temporary() && !lib.health().blocked;
+      this.dirty = !wait;
+      if (wait) { clearTimeout(this.saveTimer); this.setSaveStatus('saved'); }
+      else this.flushSave(true);
       this.checkStamps();
       UI.toast((s.mode === 'free' ? 'New Free Write song started.' : 'New song started.') + ' Your other songs are safe on the shelf.');
       return s;
@@ -663,7 +723,8 @@
         home: h('button', { type: 'button', class: 'tb-btn tb-home', onclick: function () { self.go('house'); }, 'aria-label': 'Go to the house map' }, UI.icon('home'), h('span', { class: 'tb-label' }, 'House')),
         title: h('span', { class: 'tb-title' }),
         dots: h('span', { class: 'tb-dots' }),
-        save: h('span', { class: 'tb-save', role: 'status', 'aria-live': 'polite' }),
+        // Not a live region: it changes on every keystroke. Save problems are announced by toasts instead.
+        save: h('span', { class: 'tb-save' }),
         shelf: h('button', { type: 'button', class: 'tb-btn tb-shelf', onclick: function () { self.go('shelf'); }, 'data-test': 'tb-shelf' }, UI.icon('shelf'), h('span', { class: 'tb-label' }, 'My Songs')),
         opts: h('button', { type: 'button', class: 'tb-btn tb-opts', onclick: function () { self.showOptions(); }, 'aria-label': 'Options and help', 'data-test': 'tb-options' }, UI.icon('gear'), h('span', { class: 'tb-label' }, 'Options'))
       };
@@ -672,6 +733,31 @@
       bar.appendChild(this.tb.save);
       bar.appendChild(this.tb.shelf);
       bar.appendChild(this.tb.opts);
+      // Stays in view while saving fails, until a save works again or a backup is downloaded.
+      // Not a live region: the warning toast already announces the problem once.
+      this.tb.banner = h('div', { class: 'save-banner', 'data-test': 'save-banner', hidden: true });
+      bar.appendChild(this.tb.banner);
+    },
+    updateSaveBanner: function (state) {
+      var el = this.tb && this.tb.banner, self = this;
+      if (!el || state === 'saving') return; // keep it steady while typing; the next result decides
+      // A backup hides it only until the song changes again.
+      var backedUp = this.song && this.bannerBackupAt && this.song.updatedAt <= this.bannerBackupAt;
+      var show = (state === 'error' || state === 'deleted') && !!this.song && !backedUp;
+      if (state !== 'error' && state !== 'deleted') this.bannerBackupAt = 0;
+      if (!show) { el.hidden = true; UI.clear(el); el.removeAttribute('data-state'); return; }
+      if (!el.hidden && el.getAttribute('data-state') === state) return;
+      UI.clear(el);
+      el.setAttribute('data-state', state);
+      el.appendChild(h('p', null, h('strong', null, state === 'deleted' ? 'This song was deleted in another tab. ' : 'Your latest changes could not be saved on this device. '),
+        'Download a backup to keep them.'));
+      el.appendChild(h('button', { type: 'button', class: 'btn btn-small', 'data-test': 'banner-backup', onclick: function () {
+        if (!self.song) return;
+        UI.downloadText(S.safeFileStem(self.song.title) + ' backup.json', S.exportSongs([self.song]));
+        self.bannerBackupAt = self.song.updatedAt;
+        self.updateSaveBanner(state);
+      } }, SWH.NO_DOWNLOADS ? 'Copy backup' : 'Download backup'));
+      el.hidden = false;
     },
     updateTopbar: function () {
       var bar = document.getElementById('topbar');
@@ -699,6 +785,7 @@
       this.tb.save.className = 'tb-save tb-save--' + state;
       this.tb.save.textContent = state === 'saving' ? 'Saving…' : state === 'saved' ? 'Saved' :
         state === 'temporary' ? 'In this tab only' : state === 'deleted' ? 'Deleted in another tab' : 'Not saved';
+      this.updateSaveBanner(state);
     },
 
     /* ---------------- Title screen & welcome ---------------- */
@@ -713,7 +800,8 @@
           hasSong ? h('button', { type: 'button', class: 'btn btn-primary btn-big', 'data-test': 'continue', onclick: function () { self.enter(); } }, 'Continue "' + this.song.title + '"') :
             h('button', { type: 'button', class: 'btn btn-primary btn-big', 'data-test': 'step-inside', onclick: function () { self.enter(); } }, 'Step inside'),
           (hasSong || this.lib.futureList().length) ? h('button', { type: 'button', class: 'btn', onclick: function () { self.go('shelf'); } }, 'My Songs (' + (this.lib.count() + this.lib.futureList().length) + ')') : null),
-        h('p', { class: 'title-hint' }, 'Turn your sound on. On iPhone, also check the silent switch and volume.'),
+        h('p', { class: 'title-hint' }, 'Turn your sound on. On iPhone, also check the silent switch and volume. ',
+          h('button', { type: 'button', class: 'btn btn-small btn-play', 'data-test': 'test-sound', onclick: function () { A.previewChord('C', 'piano', 'C'); } }, UI.icon('play'), ' Test sound')),
         h('p', { class: 'title-version' }, 'Version ' + VERSION + ' · Songs are saved in this browser, on this device.'));
       var art = h('div', { class: 'title-art' });
       art.innerHTML = SWH.House.svg(this.song, this.profile, this.lib.count());
@@ -806,6 +894,7 @@
             h('li', null, 'Songs save automatically on this device. Use Download backup in the Studio to keep a copy somewhere else.'),
             h('li', null, 'No sound? Turn the volume up, check the silent switch on iPhone, and tap a play button once.'),
             h('li', null, 'Talk to any character (tap their picture) for tips.'),
+            h('li', null, 'Keyboard: in a room, Space plays or stops the song when you are not typing or on a button.'),
             h('li', null, 'Keyboard: the melody grid is one stop. Arrow keys move around it and Enter adds a note. On a selected note, arrows move it, plus and minus change its length, Delete removes it and Escape goes back to the grid.'))
         ]
       });
@@ -1029,6 +1118,8 @@
       fileInput.addEventListener('change', function () {
         var f = fileInput.files && fileInput.files[0];
         if (!f) return;
+        // A real backup is small; a big wrong file could freeze a phone tab while it is read.
+        if (f.size > 2 * 1024 * 1024) { UI.toast('That file is too big to be a Songwriting House backup.', 'warn'); fileInput.value = ''; return; }
         var reader = new FileReader();
         reader.onload = function () { self.importBackup(String(reader.result)); fileInput.value = ''; };
         reader.readAsText(f);
@@ -1156,13 +1247,15 @@
       var res = S.importText(text);
       if (!res.songs.length) { UI.toast(res.errors[0] || 'Nothing to import.', 'warn'); return 0; }
       var self = this;
-      var written = 0;
+      var written = 0, same = 0;
       res.songs.forEach(function (s) {
-        if (self.lib.importSong(s)) written++;
+        var r = self.lib.importSong(s);
+        if (r === 'same') same++; else if (r) written++;
       });
-      var failed = res.songs.length - written;
-      UI.toast('Imported ' + written + (written === 1 ? ' song' : ' songs') +
-        (this.lib.temporary() ? ' into this tab only.' : '.') +
+      var failed = res.songs.length - written - same;
+      UI.toast((written || !same ? 'Imported ' + written + (written === 1 ? ' song' : ' songs') +
+        (this.lib.temporary() ? ' into this tab only.' : '.') : '') +
+        (same ? (written ? ' ' : '') + (same === 1 ? '1 song was' : same + ' songs were') + ' already on your shelf, so ' + (same === 1 ? 'it was' : 'they were') + ' skipped.' : '') +
         (failed ? ' ' + failed + ' could not be saved.' : '') +
         (res.errors.length ? ' ' + res.errors.length + ' could not be read.' : '') +
         (res.shortened.length ? ' Some words in "' + res.shortened[0] + '"' + (res.shortened.length > 1 ? ' and ' + (res.shortened.length - 1) + ' more' : '') + ' did not fit and were left out. Keep the backup file.' : ''),

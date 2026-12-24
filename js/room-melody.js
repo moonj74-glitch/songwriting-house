@@ -108,7 +108,7 @@
     }, 'choices-3'));
     var tabs = h('div', { class: 'bar-tabs', role: 'tablist', 'aria-label': 'Bars' });
     for (var b = 0; b < 4; b++) tabs.appendChild(barTab(b));
-    el.appendChild(tabs);
+    el.appendChild(UI.rovingKeys(tabs, 'data-bar'));
   }
   function noteCountLabel(k) { var n = M.countNotes(song().melody[k]); return n ? n + ' note' + (n === 1 ? '' : 's') : 'empty'; }
   function barTab(b) {
@@ -120,7 +120,7 @@
     var on = b === state.bar;
     return h('button', {
       type: 'button', role: 'tab', 'aria-selected': on ? 'true' : 'false', class: 'bar-tab' + (on ? ' on' : '') + (state.playBar === b ? ' playing' : ''), 'data-bar': b,
-      'aria-label': 'Bar ' + (b + 1) + ', ' + bar.length + ' notes',
+      'aria-label': 'Bar ' + (b + 1) + ', ' + bar.length + ' notes', 'aria-controls': on ? 'melody-roll' : null,
       onclick: function () { state.bar = b; state.sel = null; renderAll(); }
     }, h('span', { class: 'bar-tab-label' }, 'Bar ' + (b + 1)), mini);
   }
@@ -130,7 +130,7 @@
     var el = refs.editor;
     refs.context = h('div', { class: 'melody-context' });
     refs.brushes = h('div', { class: 'brush-row' });
-    refs.roll = h('div', { class: 'roll', role: 'group', 'aria-label': 'Note grid' });
+    refs.roll = h('div', { class: 'roll', id: 'melody-roll', role: 'group', 'aria-label': 'Note grid' });
     refs.selTools = h('div', { class: 'sel-tools', 'aria-live': 'polite' });
     refs.transport = h('div', { class: 'transport' });
     refs.tools = h('div', { class: 'tool-row' });
@@ -266,10 +266,13 @@
     var midi = M.degreeToMidi(d, song().key);
     if (!state.writeKeys || state.demo) { A.previewNote(midi, song().sound.lead, 0.5); return; }
     // the next free spot: after the last note of this bar, or the next bar with room
-    var b = state.bar;
+    var from = state.bar, b = from;
     while (b < 4 && barEnd(bars()[b]) >= M.STEPS_PER_BAR) b++;
     if (b > 3) { A.previewNote(midi, song().sound.lead, 0.5); say('Every bar from here on is full. Pick an earlier bar or clear one to write more.'); return; }
-    if (b !== state.bar) { state.bar = b; say('Bar ' + b + ' is full, so I moved on to bar ' + (b + 1) + '.'); }
+    if (b !== from) {
+      state.bar = b;
+      say((b - from > 1 ? 'Bars ' + (from + 1) + '–' + b + ' are full' : 'Bar ' + b + ' is full') + ', so I moved on to bar ' + (b + 1) + '.');
+    }
     var at = barEnd(curBar()), prev = curBar(), res = M.placeNote(prev, at, state.brush, d);
     commitBar(res.bar, 'Add note');
     state.sel = null;
@@ -516,6 +519,8 @@
     if (state.demo) { el.appendChild(h('p', { class: 'muted small' }, 'This is a demonstration. Use it as a starting point, or go back to your own melody.')); return; }
     if (!n) {
       el.appendChild(h('p', { class: 'hint' }, 'Tap an empty square to add a note, or drag sideways from it to draw a longer one. Tap a note to select it and change it.'));
+      // Shown until this section has a note; hidden on touch-only screens (see style.css).
+      if (!M.countNotes(song().melody[state.section])) el.appendChild(h('p', { class: 'hint kbd-hint small' }, 'With a keyboard: arrow keys move around the grid and Enter adds a note. On a selected note, arrow keys move it, + and − change its length, and Delete removes it.'));
       return;
     }
     el.appendChild(h('p', { class: 'sel-label' }, h('strong', null, 'Selected: ' + M.degreeName(n.p)), ' · ' + lengthName(n.l) + ' · on ' + stepName(n.s)));
@@ -709,11 +714,11 @@
     var bars3 = [1, 2, 3].map(function (k) { return '<line x1="' + (k * W / 4) + '" y1="0" x2="' + (k * W / 4) + '" y2="' + H + '" stroke="#2b2140" stroke-opacity=".15" stroke-dasharray="3 3"/>'; }).join('');
     el.appendChild(h('div', { class: 'shape-plot', html: '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" aria-hidden="true">' + bars3 +
       '<path d="' + path + '" fill="none" stroke="#2b2140" stroke-opacity=".35" stroke-width="2" vector-effect="non-scaling-stroke"/>' + segs + '</svg>' }));
-    var steps = Math.round(sh.stepShare * 100);
+    var steps = Math.round(sh.stepShare * 100), skips = Math.round(sh.skipShare * 100);
     el.appendChild(h('ul', { class: 'shape-facts' },
       h('li', null, CONTOUR_TEXT[sh.contour]),
       h('li', null, 'It spans ' + sh.range + ' row' + (sh.range === 1 ? '' : 's') + ', from ' + M.degreeName(sh.low.p) + ' up to ' + M.degreeName(sh.high.p) + (sh.range > 8 ? ', a wide range to sing.' : sh.range <= 4 ? ', a narrow, easy-to-sing range.' : '.')),
-      h('li', null, sh.count > 1 ? (steps + '% of the moves go to a neighboring row' + (sh.leaps ? ', with ' + sh.leaps + ' bigger leap' + (sh.leaps === 1 ? '' : 's') : '') + (sh.repeats ? ' and ' + sh.repeats + ' repeated note' + (sh.repeats === 1 ? '' : 's') : '') + '.') : 'One note so far.'),
+      h('li', null, sh.count > 1 ? (steps + '% of the moves go to a neighboring row' + (skips ? ', ' + skips + '% skip one row' : '') + (sh.leaps ? ', with ' + sh.leaps + ' bigger leap' + (sh.leaps === 1 ? '' : 's') : '') + (sh.repeats ? ' and ' + sh.repeats + ' repeated note' + (sh.repeats === 1 ? '' : 's') : '') + '.') : 'One note so far.'),
       h('li', null, 'The highest point lands in bar ' + (sh.high.bar + 1) + '.')));
   }
 

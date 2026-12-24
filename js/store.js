@@ -9,6 +9,10 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (Music) {
   'use strict';
 
+  /* SCHEMA is the backup file's formatVersion (and the schema field of a brand-new song).
+     There is no separate migration step: normalizeSong reads every older song shape field by
+     field and fills in anything missing, so old saves and old backups keep loading. Raise this
+     only when the file format really changes, and add the matching step to normalizeSong then. */
   var SCHEMA = 2;
   var KEY_SONGS = 'swh.songs.v1';
   var KEY_PROFILE = 'swh.profile.v1';
@@ -53,7 +57,8 @@
       arrangement: ['verse1', 'chorus', 'verse2', 'chorus'],
       scraps: [],
       flags: { reached: 0, structureOK: false, studioPlayed: false, saved: false },
-      stats: { compareUsed: false, arrangements: [], tempos: [], soundsChanged: false, fullPlays: 0, plays: 0, keys: [], mixed: false, sketched: false, spoken: false, sparkChords: '' }
+      stats: { compareUsed: false, arrangements: [], tempos: [], soundsChanged: false, fullPlays: 0, plays: 0, keys: [], mixed: false, sketched: false, spoken: false, sparkChords: '',
+        startKey: KEY_IDS.indexOf(opts.key) !== -1 ? opts.key : 'C' }
     };
   }
 
@@ -143,6 +148,8 @@
       mixed: bool(st.mixed), sketched: bool(st.sketched), spoken: bool(st.spoken),
       sparkChords: str(st.sparkChords, 200) // the Song Spark's chords, so they earn no stamps until changed
     };
+    // Added later: the key a song started in. Older saves have none, and simply go without it.
+    if (KEY_IDS.indexOf(st.startKey) !== -1) s.stats.startKey = st.startKey;
     return carryUnknown(s, raw);
   }
 
@@ -525,17 +532,23 @@
         else { songs[copy.id] = copy; }
         return false;
       },
+      /* Returns true when written, false when it could not be saved, and 'same' when the shelf
+         already holds exactly this song (same id, nothing in it different), so nothing was written. */
       importSong: function (song) {
-        var copy = cloneSong(song);
+        var copy = cloneSong(song), same = false;
         if (!copy) return false;
-        return update(function (map) {
+        var ok = update(function (map) {
           // Another tab may have added this ID since the shelf was rendered.
           if (own(map, copy.id) || unsaved[copy.id]) {
+            // Only a true duplicate is skipped. Any difference at all, or an edit still waiting to be stored, keeps both songs.
+            var there = own(map, copy.id) && !unsaved[copy.id] && !damagedRecord(map[copy.id]) ? normalizeSong(map[copy.id]) : null;
+            if (there && JSON.stringify(there) === JSON.stringify(copy)) { same = true; return false; }
             copy.id = freshId(map);
             copy.title = withSuffix(copy.title, ' (imported)');
           }
           map[copy.id] = copy;
         });
+        return same ? 'same' : ok;
       },
       /* Edits that storage refused and that exist only in this tab. */
       isUnsaved: function (id) { return !!unsaved[id]; },

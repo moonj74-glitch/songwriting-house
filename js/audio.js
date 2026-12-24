@@ -64,7 +64,8 @@
     var c = getCtx();
     if (!c) return;
     try { if (navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback'; } catch (e) { /* not supported */ }
-    if (c.state === 'suspended' && c.resume) { var r = c.resume(); if (r && r.catch) r.catch(function () {}); }
+    // iPhone/iPad can leave the context 'interrupted' (a call, Siri, another app), not only 'suspended'.
+    if (c.state !== 'running' && c.resume) { try { var r = c.resume(); if (r && r.catch) r.catch(function () {}); } catch (e) { /* ignore */ } }
     if (!unlockedOnce) {
       unlockedOnce = true;
       try {
@@ -333,9 +334,10 @@
   }
 
   /* ---------------- Playback ---------------- */
-  function finish(session, stopped) {
+  function finish(session, stopped, error) {
     if (session.done) return;
     session.done = true;
+    clearTimeout(session.wake);
     if (session.raf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(session.raf);
     clearTimeout(session.timer);
     clearInterval(session.pump);
@@ -349,7 +351,7 @@
     }
     setTimeout(function () { try { session.bus.disconnect(); } catch (e) { /* ignore */ } }, stopped ? 400 : 2500);
     if (current === session) current = null;
-    if (session.opts.onEnd) { try { session.opts.onEnd({ stopped: stopped }); } catch (e) { console.error(e); } }
+    if (session.opts.onEnd) { try { session.opts.onEnd(error ? { stopped: stopped, error: error } : { stopped: stopped }); } catch (e) { console.error(e); } }
   }
 
   function play(rendered, opts) {
@@ -365,13 +367,21 @@
     bus.connect(master);
     var parts = makeParts(c, bus, opts.mix || rendered.mix);
     var t0 = c.currentTime + 0.08;
-    var kinds = {}, count = 0;
+    var kinds = {}, count = 0, held = [];
     var queue = rendered.events.filter(function (ev) {
-      if (ev.beat < from - 1e-6) return false;
+      if (ev.beat < from - 1e-6) {
+        // Starting partway through: a note or chord still sounding at the start point plays its remaining part.
+        if (ev.dur && ev.kind !== 'drum' && ev.beat + ev.dur > from + 1e-6) held.push(Object.assign({}, ev, { beat: from, dur: ev.beat + ev.dur - from }));
+        return false;
+      }
       kinds[ev.kind] = (kinds[ev.kind] || 0) + 1;
       count++;
       return true;
     });
+    if (held.length) {
+      held.forEach(function (ev) { kinds[ev.kind] = (kinds[ev.kind] || 0) + 1; count++; });
+      queue = held.concat(queue); // still in time order: every held event starts at the start point
+    }
     stats.plays++;
     stats.lastEventCount = count;
     stats.lastTotalBeats = rendered.totalBeats;
@@ -418,6 +428,16 @@
     }
     session.raf = requestAnimationFrame(tick);
     current = session;
+    /* If the device still has sound paused a second later (for example after a phone call on
+       iPhone), stop cleanly so the Play buttons reset instead of waiting forever. */
+    if (c.state !== 'running') {
+      session.wake = setTimeout(function () {
+        if (session.done || c.state === 'running') return;
+        stats.suspendedPlays = (stats.suspendedPlays || 0) + 1;
+        finish(session, true, 'suspended');
+        if (SWH.UI && SWH.UI.toast) SWH.UI.toast('The device has paused sound (maybe a call or another app). Tap Play again to try.', 'warn');
+      }, 1000);
+    }
     return session;
   }
 
@@ -467,6 +487,10 @@
        song took 90 s; in 2 s chunks, 19 s). So render the notes in short chunks and add them up (the
        per-part gains are linear), then run the master gain and compressor once over the whole mix. */
     var CHUNK = 2, chunks = [];
+    /* opts.isCancelled() is checked between chunks, so a long render can be stopped part way. */
+    function checkCancel() {
+      if (opts.isCancelled && opts.isCancelled()) { var err = new Error('Rendering was cancelled.'); err.cancelled = true; throw err; }
+    }
     rendered.events.forEach(function (ev) {
       var t = 0.05 + ev.beat * spb, k = Math.floor(t / CHUNK);
       (chunks[k] = chunks[k] || { start: k * CHUNK, end: 0, evs: [] }).evs.push(ev);
@@ -476,6 +500,7 @@
     var count = chunks.filter(Boolean).length, finished = 0;
     var done = chunks.reduce(function (p, ch) {
       return !ch ? p : p.then(function () {
+        checkCancel();
         var oc = new OAC(1, Math.max(1, Math.ceil((ch.end - ch.start) * sr)), sr);
         var parts = makeParts(oc, oc.destination, mix);
         ch.evs.forEach(function (ev) { scheduleEvent(oc, parts, ev, 0.05 + ev.beat * spb - ch.start, spb, sound); });
@@ -487,6 +512,7 @@
       });
     }, Promise.resolve());
     return done.then(function () {
+      checkCancel();
       var oc = new OAC(1, frames, sr), buf = oc.createBuffer(1, frames, sr), src = oc.createBufferSource();
       buf.getChannelData(0).set(raw);
       src.buffer = buf;

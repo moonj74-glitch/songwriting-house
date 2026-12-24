@@ -180,10 +180,13 @@
         '<ellipse cx="' + (bsh[0] - bsh[2] * 0.3) + '" cy="' + (bsh[1] - bsh[2] * 0.3) + '" rx="' + (bsh[2] * 0.4) + '" ry="' + (bsh[2] * 0.25) + '" fill="#fff" opacity=".18"/>');
     });
     var flowerColors = ['#ff6f9a', '#ffd23f', '#ff7a59', '#b57bff', '#4cc9f0', '#ffffff'];
-    for (var f = 0; f < Math.min(24, stampCount); f++) {
+    // One flower per stamp. The first 24 fill the two beds; any more line up in front, near the path.
+    var flowerMax = SWH.Stamps && SWH.Stamps.LIST ? SWH.Stamps.LIST.length : 24;
+    for (var f = 0; f < Math.min(flowerMax, stampCount); f++) {
       var left = f % 2 === 0, slot = Math.floor(f / 2);
       var fx = left ? 230 - slot * 18 : 410 + slot * 18;
       var fy = 812 + (slot % 3) * 18;
+      if (f >= 24) { var k = f - 24, col = Math.floor(k / 2); left = k % 2 === 0; fx = left ? 221 - col * 18 : 419 + col * 18; fy = 860; }
       parts.push('<g><line x1="' + fx + '" y1="' + fy + '" x2="' + fx + '" y2="' + (fy + 18) + '" stroke="#3f8f3a" stroke-width="3"/>' +
         '<circle cx="' + fx + '" cy="' + fy + '" r="7" fill="' + flowerColors[f % 6] + '"/><circle cx="' + fx + '" cy="' + fy + '" r="2.6" fill="#ffd166"/></g>');
     }

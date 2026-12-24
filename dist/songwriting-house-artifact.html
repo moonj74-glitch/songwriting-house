@@ -63,7 +63,11 @@ main {
 .eyebrow { text-transform: uppercase; letter-spacing: .08em; font-size: .74rem; font-weight: 800; color: var(--ink-soft); margin: 0 0 .25em; }
 .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
 .stack { display: flex; flex-direction: column; gap: 8px; }
+.wav-job { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.wav-job > .btn:first-child { flex: 1 1 auto; }
 .hint { margin: 0; color: var(--ink-soft); }
+.kbd-hint { margin-top: 4px; }
+@media (hover: none) and (pointer: coarse) { .kbd-hint { display: none; } }
 .warn-note { background: #fff1d6; border: 2px dashed #e0a43c; border-radius: 12px; padding: 8px 10px; font-size: .9rem; margin-top: 10px; }
 
 /* ---------------- Buttons & inputs ---------------- */
@@ -81,12 +85,14 @@ main {
 
 .btn:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); }
 .btn:disabled { opacity: .45; cursor: not-allowed; box-shadow: none; }
-.btn-primary { background: var(--coral); color: #fff; border-color: var(--coral-dark); box-shadow: 0 3px 0 var(--coral-dark); text-shadow: 0 1px 0 rgba(0, 0, 0, .15); }
+/* Darker coral and teal so white button text passes WCAG AA contrast (4.9:1 and 6.2:1). */
+.btn-primary { background: var(--coral-dark); color: #fff; border-color: #8a2f1a; box-shadow: 0 3px 0 #8a2f1a; text-shadow: 0 1px 0 rgba(0, 0, 0, .15); }
 
-.btn-primary:active:not(:disabled) { box-shadow: 0 1px 0 var(--coral-dark); }
+.btn-primary:active:not(:disabled) { box-shadow: 0 1px 0 #8a2f1a; }
 .btn-play { background: #e8fbf6; border-color: #12796d; box-shadow: 0 3px 0 #12796d; color: #0d5c53; }
 
-.btn-primary.btn-play { background: var(--teal); color: #fff; border-color: #0d6d63; box-shadow: 0 3px 0 #0d6d63; }
+.btn-primary.btn-play { background: #0d6d63; color: #fff; border-color: #084a43; box-shadow: 0 3px 0 #084a43; }
+.btn-primary.btn-play:active:not(:disabled) { box-shadow: 0 1px 0 #084a43; }
 .btn-ghost { background: transparent; box-shadow: none; border-color: rgba(43, 33, 64, .35); }
 .btn-danger { background: #e5484d; border-color: #9b1c21; box-shadow: 0 3px 0 #9b1c21; color: #fff; }
 .btn-danger-ghost { color: #b4232a; border-color: #b4232a; box-shadow: 0 3px 0 #b4232a; }
@@ -160,7 +166,7 @@ main {
 /* ---------------- Top bar ---------------- */
 .topbar {
   position: sticky; top: env(safe-area-inset-top, 0px); z-index: 20;
-  display: flex; align-items: center; gap: 10px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
   padding-block: 8px;
   padding-left: max(12px, env(safe-area-inset-left, 0px));
   padding-right: max(12px, env(safe-area-inset-right, 0px));
@@ -189,6 +195,9 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .tb-save--saving { background: #fff1c9; }
 .tb-save--saved { background: #d6f5e9; color: #0d5c53; }
 .tb-save--error { background: #ffd9d9; color: #9b1c21; }
+.save-banner { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; padding: 8px 12px; border: 2px solid #9b1c21; border-radius: 12px; background: #ffd9d9; color: #5c1014; }
+.save-banner[hidden] { display: none; }
+.save-banner p { margin: 0; font-size: .9rem; }
 @media (max-width: 560px) {
   .tb-label { display: none; }
   .tb-brand { display: none; }
@@ -207,6 +216,12 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .toast--good { background: #0d6d63; }
 .toast--warn { background: #9b4a00; }
 .toast--stamp { background: #5b3fa6; }
+.toast.has-close { pointer-events: auto; display: flex; align-items: flex-start; gap: 10px; }
+.toast-close {
+  appearance: none; flex: none; margin: -6px -8px -6px 0; min-width: 44px; min-height: 44px; border: 0; border-radius: 10px;
+  background: rgba(255, 255, 255, .15); color: #fff; font: inherit; font-size: 1.3rem; line-height: 1; cursor: pointer;
+}
+.toast-close:focus-visible { outline: 3px solid #fff; outline-offset: 1px; }
 
 /* ---------------- Title screen ---------------- */
 .title-screen { display: grid; gap: 20px; padding: 20px 0; align-items: center; min-height: calc(100vh - 40px); }
@@ -449,7 +464,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .melody-context { display: grid; gap: 8px; margin-bottom: 10px; }
 .ctx-lyrics { display: grid; gap: 2px; }
 .ctx-line { margin: 0; font-size: 1.02rem; font-weight: 700; }
-.ctx-label { display: inline-block; font-size: .74rem; text-transform: uppercase; letter-spacing: .06em; color: var(--teal); margin-right: 8px; font-weight: 900; }
+.ctx-label { display: inline-block; font-size: .74rem; text-transform: uppercase; letter-spacing: .06em; color: #0d6d63; margin-right: 8px; font-weight: 900; }
 .ctx-info { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .brush-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
 .brush-label { font-weight: 800; font-size: .88rem; }
@@ -623,7 +638,8 @@ body.motion-reduced .mkey.pressed { transform: none; }
 .song-timeline { display: flex; gap: 4px; margin: 14px 0 8px; }
 .tl-seg { appearance: none; padding: 0; font: inherit; color: #fff; cursor: pointer; position: relative; flex: 1; min-width: 0; height: 42px; border-radius: 10px; background: rgba(255, 255, 255, .12); border: 2px solid var(--bc); overflow: hidden; }
 .tl-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: var(--bc); }
-.tl-label { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; height: 100%; font-size: .72rem; font-weight: 900; padding: 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 2px rgba(0, 0, 0, .6); }
+/* The label sits on a small dark plate so white text stays readable when a light section color fills the segment. */
+.tl-label { position: absolute; z-index: 1; left: 50%; top: 50%; transform: translate(-50%, -50%); max-width: calc(100% - 6px); box-sizing: border-box; font-size: .72rem; font-weight: 900; line-height: 1.3; padding: 1px 5px; border-radius: 6px; background: rgba(20, 14, 40, .72); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sheet { display: grid; gap: 12px; }
 .sheet-section { border-left: 6px solid var(--bc); padding: 4px 0 4px 12px; }
 .sheet-section h3 { font-size: .85rem; text-transform: uppercase; letter-spacing: .08em; margin: 0 0 4px; }
@@ -698,8 +714,9 @@ body.motion-reduced .mkey.pressed { transform: none; }
 /* Hover only on devices that really hover, so taps on phones do not leave sticky highlights. */
 @media (hover: hover) {
   .btn:hover { background: #fff6e8; }
-  .btn-primary:hover { background: #ff6a45; }
+  .btn-primary:hover { background: #b03e23; }
   .btn-play:hover { background: #d4f6ec; }
+  .btn-primary.btn-play:hover { background: #0a5c54; }
   .chip:hover { background: #ffefd6; border-color: var(--ink); }
   .room-door:hover { border-color: rgba(255, 255, 255, .9); background: rgba(255, 255, 255, .12); }
   .cell:hover { background: #e9f7ff; }
@@ -715,6 +732,7 @@ button, a, label { -webkit-tap-highlight-color: transparent; }
 /* ---------------- 1.0 additions ---------------- */
 .section-head { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: flex-start; justify-content: space-between; }
 .section-head .section-intro { flex: 1; min-width: 220px; }
+.section-head .lyric-hist { margin-top: 0; }
 .spark-rule { background: #efe7ff; border: 2px dashed var(--violet); border-radius: 12px; padding: 8px 12px; font-size: .95rem; }
 .spark-card { text-align: center; }
 .spark-big { font-size: 1.6rem; font-weight: 900; margin-bottom: .3em; }
@@ -750,6 +768,22 @@ button, a, label { -webkit-tap-highlight-color: transparent; }
 .note-name { font-size: .72rem; }
 body.text-large { font-size: 19.5px; }
 body.text-large .roll { grid-template-rows: 28px repeat(12, 36px); }
+
+/* Bigger touch targets on phones and tablets (Apple suggests about 44px). */
+@media (pointer: coarse) {
+  .btn-mini, .link-btn { min-height: 44px; }
+  .btn-mini { min-width: 44px; }
+  /* Room dots: 44px tall to tap; kept a little narrower so all five still fit beside the song title. */
+  .dot-btn { width: 34px; height: 44px; margin-block: -10px; }
+  .roll, body.text-large .roll { grid-template-rows: 28px repeat(12, 40px); }
+  /* Room objects keep their look; an invisible 44 x 44 area around each makes it easier to tap. */
+  .room-props button.prop { position: relative; }
+  .room-props button.prop::after { content: ""; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%); }
+}
+/* Wide touch screens (tablets, phones turned sideways) have room for full 44 x 44 room dots. */
+@media (pointer: coarse) and (min-width: 760px) {
+  .dot-btn { width: 44px; }
+}
 body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition: none !important; }
 
 .syl-ref { min-width: 74px; }
@@ -828,6 +862,7 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <noscript><p class="noscript">Songwriting House needs JavaScript turned on to run.</p></noscript>
 
+  <!-- Bump ?v= on every script and the stylesheet together whenever the game changes, so returning players get matching files. -->
   <script>
 /* js/music.js */
 /*
@@ -850,7 +885,7 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
   var BARS_PER_SECTION = 4;
   var STEP_BEATS = BEATS_PER_BAR / STEPS_PER_BAR;
   var SECTION_BEATS = BEATS_PER_BAR * BARS_PER_SECTION;
-  var ROWS = 12;                  // scale degrees 0..11 (do .. sol, an octave and a half)
+  var ROWS = 12;                  // scale degrees 0..11 (do .. sol, an octave plus a fifth)
   var SCALE_STEPS = [0, 2, 4, 5, 7, 9, 11];
   var SOLFEGE = ['do', 're', 'mi', 'fa', 'sol', 'la', 'ti'];
   var PITCH_COLORS = ['#ff6b6b', '#ff9f43', '#ffd23f', '#3ddc97', '#4cc9f0', '#6b8cff', '#b57bff'];
@@ -1145,10 +1180,10 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
     var pts = [];
     (bars || []).forEach(function (b, bi) { (b || []).forEach(function (n) { pts.push({ t: bi * STEPS_PER_BAR + n.s, l: n.l, p: n.p, bar: bi }); }); });
     if (!pts.length) return { points: [], count: 0 };
-    var steps = 0, leaps = 0, repeats = 0;
+    var steps = 0, skips = 0, leaps = 0, repeats = 0;
     for (var i = 1; i < pts.length; i++) {
       var d = Math.abs(pts[i].p - pts[i - 1].p);
-      if (d === 0) repeats++; else if (d <= 1) steps++; else if (d >= 3) leaps++; else steps++;
+      if (d === 0) repeats++; else if (d === 1) steps++; else if (d === 2) skips++; else leaps++;
     }
     var hi = pts.reduce(function (m, x) { return x.p > m.p ? x : m; }, pts[0]);
     var lo = pts.reduce(function (m, x) { return x.p < m.p ? x : m; }, pts[0]);
@@ -1165,7 +1200,7 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
     var moves = Math.max(1, pts.length - 1);
     return {
       points: pts, count: pts.length, range: hi.p - lo.p + 1, high: hi, low: lo,
-      stepShare: (steps) / moves, leaps: leaps, repeats: repeats, contour: contour
+      stepShare: steps / moves, skipShare: skips / moves, skips: skips, leaps: leaps, repeats: repeats, contour: contour
     };
   }
 
@@ -1526,8 +1561,14 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
     quiet: 2, idea: 3, real: 1, being: 2, going: 2, doing: 2, people: 2, little: 2, maybe: 2, someone: 2,
     something: 2, somewhere: 2, sometimes: 2, forever: 3, beautiful: 3, lonely: 2, lovely: 2, only: 2,
     alive: 2, believe: 2, tonight: 2, today: 2, tomorrow: 3, area: 3, radio: 3, piano: 3, eyes: 1,
-    smile: 1, while: 1, mile: 1, time: 1, lives: 1, loved: 1, moved: 1, named: 1, tired: 2, flower: 2, power: 2,
-    hello: 2, sunrise: 2, sunset: 2, cities: 2, city: 2, coffee: 2
+    smile: 1, while: 1, mile: 1, time: 1, lives: 1, loved: 1, moved: 1, named: 1, tired: 1, flower: 2, power: 2,
+    hello: 2, sunrise: 2, sunset: 2, cities: 2, city: 2, coffee: 2,
+    create: 2, lion: 2, science: 2, cruel: 2, fuel: 2, rhythm: 2, poetry: 3, queue: 1, beautifully: 4, tire: 1,
+    riot: 2, giant: 2, diamond: 2, violin: 3, video: 3, period: 3, ruin: 2, trial: 2, dial: 2, denial: 3, quietly: 3,
+    society: 4, anxiety: 4, variety: 4, diary: 3, client: 2, chaos: 2, oasis: 3, museum: 3,
+    business: 2, anyone: 3, someday: 2, somebody: 3, everybody: 4, lifetime: 2, homesick: 2, loneliness: 3,
+    diet: 2, poet: 2, neon: 2, ideas: 3, realize: 3, theater: 3, violet: 3, liar: 2, via: 2,
+    stereo: 3, rodeo: 3, cameo: 3, created: 3, creation: 3, usual: 3, unusual: 4, actual: 3, anxious: 2
   };
 
   function syllablesInWord(word) {
@@ -1535,7 +1576,19 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
     if (!w) return 0;
     if (SYLLABLE_OVERRIDES[w]) return SYLLABLE_OVERRIDES[w];
     if (w.length <= 3) return 1;
-    var base = w.replace(/(?:[^laeiouy]es|[^laeiouy]ed|[^laeiouy]e)$/, '').replace(/^y/, '');
+    // Plurals that add a syllable: wish-es, box-es, ros-es, plac-es, chang-es.
+    if (/(?:ch|sh|[sxz])es$/.test(w)) return syllablesInWord(w.slice(0, -2)) + 1;
+    if (/[cg]es$/.test(w)) return syllablesInWord(w.slice(0, -1)) + 1;
+    // cry-ing, fly-ing, stud-y-ing: the y and the -ing are two sounds.
+    if (/ying$/.test(w)) return syllablesInWord(w.slice(0, -3)) + 1;
+    // A silent e before a suffix is not sounded: care-ful, safe-ly, home-less, move-ment.
+    w = w.replace(/([aeiouy][^aeiouy]{1,2})e(ful|fully|ly|less|lessly|ness|ment|ments)$/, '$1$2')
+      // A silent e after a vowel and l: whole, smiles, smiled, rules.
+      .replace(/([aeiouy])l(?:e|es|ed)$/, '$1l')
+      // -cious and -tious are one sound: pre-cious, de-li-cious.
+      .replace(/([ct])ious$/, '$1us');
+    // A final -ted or -ded is its own syllable (want-ed, need-ed), so only drop other silent -ed endings.
+    var base = w.replace(/(?:[^laeiouy]es|[^laeiouytd]ed|[^laeiouy]e)$/, '').replace(/^y/, '');
     var m = base.match(/[aeiouy]{1,2}/g);
     return Math.max(1, m ? m.length : 1);
   }
@@ -1664,17 +1717,48 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
     list.forEach(function (w) { if (!WORD_TO_FAMILY[w]) WORD_TO_FAMILY[w] = id; });
   });
 
+  /* Common words whose spelling misleads the sound rules below. Each one maps to the rhyme key it
+     really sounds like, so it only meets words that share that sound (come rhymes with drum, not home). */
+  var KEY_EXCEPTIONS = {
+    come: 'um', some: 'um', become: 'um', welcome: 'um', overcome: 'um',
+    gone: 'on', were: 'er', your: 'ore', to: 'oo', into: 'oo', onto: 'oo',
+    move: 'oove', prove: 'oove', improve: 'oove', remove: 'oove', approve: 'oove', groove: 'oove',
+    drove: 'ohve', stove: 'ohve', grove: 'ohve', cove: 'ohve', wove: 'ohve', strove: 'ohve', clove: 'ohve',
+    give: 'iv', live: 'iv', forgive: 'iv',
+    good: 'uud', wood: 'uud', hood: 'uud', stood: 'uud', could: 'uud', would: 'uud', should: 'uud', understood: 'uud',
+    childhood: 'uud', neighborhood: 'uud', blood: 'ud', flood: 'ud',
+    bear: 'are', pear: 'are', swear: 'are',
+    mere: 'ear', sphere: 'ear', sincere: 'ear', severe: 'ear', atmosphere: 'ear', interfere: 'ear',
+    anyone: 'un', everyone: 'un',
+    blown: 'one', flown: 'one', mown: 'one', sown: 'one', unknown: 'one', overgrown: 'one', outgrown: 'one',
+    cow: 'aow', brow: 'aow', plow: 'aow', chow: 'aow', eyebrow: 'aow', anyhow: 'aow',
+    obey: 'ay', convey: 'ay', prey: 'ay', survey: 'ay', disobey: 'ay',
+    deny: 'eye', apply: 'eye', supply: 'eye', rely: 'eye', defy: 'eye', july: 'eye', imply: 'eye',
+    butterfly: 'eye', lullaby: 'eye', satisfy: 'eye', bye: 'eye',
+    wind: 'inned', although: 'o', dough: 'o', sweat: 'et', threat: 'et', break: 'ake', steak: 'ake'
+  };
+
   function rhymeKey(word) {
     var w = cleanWord(word);
     if (!w) return '';
+    if (KEY_EXCEPTIONS[w]) return KEY_EXCEPTIONS[w];
     if (/[^aeiou]y$/.test(w)) return syllablesInWord(w) === 1 ? 'eye' : 'ee';
     if (/(igh|ie)$/.test(w) && w.length <= 5) return 'eye';
-    var silentE = false;
-    if (w.length > 3 && /[^aeiou]e$/.test(w) && !/le$/.test(w)) { w = w.slice(0, -1); silentE = true; }
-    var m = w.match(/[aeiouy]+[^aeiouy]*$/);
-    var key = m ? m[0] : w;
-    if (silentE) key += 'e';
-    key = key.replace(/^igh/, 'i').replace(/^y/, 'i');
+    var key;
+    if (w.length > 4 && /[^aeiouy]ed$/.test(w) && /[aeiouy]/.test(w.slice(0, -2))) {
+      // Past tenses like walked or wanted: the sound lives in the stem (walk-ed, want-ed), not in "ed".
+      key = w.slice(0, -2).match(/[aeiouy]+[^aeiouy]*$/)[0] + 'ed';
+    } else if (/[^aeiou]le$/.test(w) && /[aeiouy]/.test(w.slice(0, -2))) {
+      // little, table, candle: compare the whole ending (ittle, able, andle).
+      key = w.slice(0, -2).match(/[aeiouy]+[^aeiouy]*$/)[0] + 'le';
+    } else {
+      var silentE = false;
+      if (w.length > 3 && /[^aeiou]e$/.test(w)) { w = w.slice(0, -1); silentE = true; }
+      var m = w.match(/[aeiouy]+[^aeiouy]*$/);
+      key = m ? m[0] : w;
+      if (silentE) key += 'e';
+    }
+    key = key.replace(/^ight/, 'ite').replace(/^igh/, 'i').replace(/^y/, 'i');
     if (/^ai[nl]$/.test(key)) key = 'a' + key.slice(2) + 'e';
     if (key === 'ait') key = 'ate';
     if (key === 'aid') key = 'ade';
@@ -1686,10 +1770,17 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
     return key;
   }
 
+  /* Which family an unlisted word joins, by its rhyme key. Each family claims only the key that
+     matches its own name; a few extra spellings are listed by hand below. Keys are never taken from
+     a family's odd spellings (great, said, through, four), which used to pull in words that do not
+     rhyme (sweet with late, paid with said, enough with you). */
   var KEY_TO_FAMILY = {};
-  Object.keys(FAMILIES).forEach(function (id) {
-    FAMILIES[id].forEach(function (w) { var k = rhymeKey(w); if (k && !KEY_TO_FAMILY[k]) KEY_TO_FAMILY[k] = id; });
-  });
+  Object.keys(FAMILIES).forEach(function (id) { if (!KEY_TO_FAMILY[id]) KEY_TO_FAMILY[id] = id; });
+  var EXTRA_KEYS = {
+    are: 'air', air: 'air', ere: 'air', eer: 'ear', oor: 'ore', oar: 'ore', ow: 'o', aow: 'ow', ied: 'ide', ayed: 'ade',
+    une: 'oon', aim: 'ame', iend: 'end', iew: 'oo', ign: 'ine', igned: 'ind', ey: 'ee', ossed: 'ost', assed: 'ast', olled: 'old'
+  };
+  Object.keys(EXTRA_KEYS).forEach(function (k) { if (FAMILIES[EXTRA_KEYS[k]]) KEY_TO_FAMILY[k] = EXTRA_KEYS[k]; });
 
   function familyOf(word) {
     var w = cleanWord(word);
@@ -1854,6 +1945,10 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (Music) {
   'use strict';
 
+  /* SCHEMA is the backup file's formatVersion (and the schema field of a brand-new song).
+     There is no separate migration step: normalizeSong reads every older song shape field by
+     field and fills in anything missing, so old saves and old backups keep loading. Raise this
+     only when the file format really changes, and add the matching step to normalizeSong then. */
   var SCHEMA = 2;
   var KEY_SONGS = 'swh.songs.v1';
   var KEY_PROFILE = 'swh.profile.v1';
@@ -1898,7 +1993,8 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
       arrangement: ['verse1', 'chorus', 'verse2', 'chorus'],
       scraps: [],
       flags: { reached: 0, structureOK: false, studioPlayed: false, saved: false },
-      stats: { compareUsed: false, arrangements: [], tempos: [], soundsChanged: false, fullPlays: 0, plays: 0, keys: [], mixed: false, sketched: false, spoken: false, sparkChords: '' }
+      stats: { compareUsed: false, arrangements: [], tempos: [], soundsChanged: false, fullPlays: 0, plays: 0, keys: [], mixed: false, sketched: false, spoken: false, sparkChords: '',
+        startKey: KEY_IDS.indexOf(opts.key) !== -1 ? opts.key : 'C' }
     };
   }
 
@@ -1988,6 +2084,8 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
       mixed: bool(st.mixed), sketched: bool(st.sketched), spoken: bool(st.spoken),
       sparkChords: str(st.sparkChords, 200) // the Song Spark's chords, so they earn no stamps until changed
     };
+    // Added later: the key a song started in. Older saves have none, and simply go without it.
+    if (KEY_IDS.indexOf(st.startKey) !== -1) s.stats.startKey = st.startKey;
     return carryUnknown(s, raw);
   }
 
@@ -2370,17 +2468,23 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
         else { songs[copy.id] = copy; }
         return false;
       },
+      /* Returns true when written, false when it could not be saved, and 'same' when the shelf
+         already holds exactly this song (same id, nothing in it different), so nothing was written. */
       importSong: function (song) {
-        var copy = cloneSong(song);
+        var copy = cloneSong(song), same = false;
         if (!copy) return false;
-        return update(function (map) {
+        var ok = update(function (map) {
           // Another tab may have added this ID since the shelf was rendered.
           if (own(map, copy.id) || unsaved[copy.id]) {
+            // Only a true duplicate is skipped. Any difference at all, or an edit still waiting to be stored, keeps both songs.
+            var there = own(map, copy.id) && !unsaved[copy.id] && !damagedRecord(map[copy.id]) ? normalizeSong(map[copy.id]) : null;
+            if (there && JSON.stringify(there) === JSON.stringify(copy)) { same = true; return false; }
             copy.id = freshId(map);
             copy.title = withSuffix(copy.title, ' (imported)');
           }
           map[copy.id] = copy;
         });
+        return same ? 'same' : ok;
       },
       /* Edits that storage refused and that exist only in this tab. */
       isUnsaved: function (id) { return !!unsaved[id]; },
@@ -2765,7 +2869,11 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
       test: function (s) { return s.stats.tempos.length >= 2; } },
     { id: 'newkey', room: 'studio', name: 'New Key', hint: 'Play your song in a different key.',
       msg: 'Same song, new key. Everything moved together.',
-      test: function (s) { return s.stats.keys.some(function (k) { return k !== 'C'; }); } },
+      test: function (s) {
+        // Compare with the key the song started in; older songs without one fall back to the first key played, then C.
+        var start = s.stats.startKey || s.stats.keys[0] || 'C';
+        return s.stats.keys.some(function (k) { return k !== start; });
+      } },
     { id: 'mixer', room: 'studio', name: 'Sound Engineer', hint: 'Change the volume of one part on the mixer.',
       msg: 'Balancing the parts changes what stands out.',
       test: function (s) { return s.stats.mixed; } },
@@ -2966,7 +3074,8 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
     var c = getCtx();
     if (!c) return;
     try { if (navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback'; } catch (e) { /* not supported */ }
-    if (c.state === 'suspended' && c.resume) { var r = c.resume(); if (r && r.catch) r.catch(function () {}); }
+    // iPhone/iPad can leave the context 'interrupted' (a call, Siri, another app), not only 'suspended'.
+    if (c.state !== 'running' && c.resume) { try { var r = c.resume(); if (r && r.catch) r.catch(function () {}); } catch (e) { /* ignore */ } }
     if (!unlockedOnce) {
       unlockedOnce = true;
       try {
@@ -3235,9 +3344,10 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
   }
 
   /* ---------------- Playback ---------------- */
-  function finish(session, stopped) {
+  function finish(session, stopped, error) {
     if (session.done) return;
     session.done = true;
+    clearTimeout(session.wake);
     if (session.raf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(session.raf);
     clearTimeout(session.timer);
     clearInterval(session.pump);
@@ -3251,7 +3361,7 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
     }
     setTimeout(function () { try { session.bus.disconnect(); } catch (e) { /* ignore */ } }, stopped ? 400 : 2500);
     if (current === session) current = null;
-    if (session.opts.onEnd) { try { session.opts.onEnd({ stopped: stopped }); } catch (e) { console.error(e); } }
+    if (session.opts.onEnd) { try { session.opts.onEnd(error ? { stopped: stopped, error: error } : { stopped: stopped }); } catch (e) { console.error(e); } }
   }
 
   function play(rendered, opts) {
@@ -3267,13 +3377,21 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
     bus.connect(master);
     var parts = makeParts(c, bus, opts.mix || rendered.mix);
     var t0 = c.currentTime + 0.08;
-    var kinds = {}, count = 0;
+    var kinds = {}, count = 0, held = [];
     var queue = rendered.events.filter(function (ev) {
-      if (ev.beat < from - 1e-6) return false;
+      if (ev.beat < from - 1e-6) {
+        // Starting partway through: a note or chord still sounding at the start point plays its remaining part.
+        if (ev.dur && ev.kind !== 'drum' && ev.beat + ev.dur > from + 1e-6) held.push(Object.assign({}, ev, { beat: from, dur: ev.beat + ev.dur - from }));
+        return false;
+      }
       kinds[ev.kind] = (kinds[ev.kind] || 0) + 1;
       count++;
       return true;
     });
+    if (held.length) {
+      held.forEach(function (ev) { kinds[ev.kind] = (kinds[ev.kind] || 0) + 1; count++; });
+      queue = held.concat(queue); // still in time order: every held event starts at the start point
+    }
     stats.plays++;
     stats.lastEventCount = count;
     stats.lastTotalBeats = rendered.totalBeats;
@@ -3320,6 +3438,16 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
     }
     session.raf = requestAnimationFrame(tick);
     current = session;
+    /* If the device still has sound paused a second later (for example after a phone call on
+       iPhone), stop cleanly so the Play buttons reset instead of waiting forever. */
+    if (c.state !== 'running') {
+      session.wake = setTimeout(function () {
+        if (session.done || c.state === 'running') return;
+        stats.suspendedPlays = (stats.suspendedPlays || 0) + 1;
+        finish(session, true, 'suspended');
+        if (SWH.UI && SWH.UI.toast) SWH.UI.toast('The device has paused sound (maybe a call or another app). Tap Play again to try.', 'warn');
+      }, 1000);
+    }
     return session;
   }
 
@@ -3369,6 +3497,10 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
        song took 90 s; in 2 s chunks, 19 s). So render the notes in short chunks and add them up (the
        per-part gains are linear), then run the master gain and compressor once over the whole mix. */
     var CHUNK = 2, chunks = [];
+    /* opts.isCancelled() is checked between chunks, so a long render can be stopped part way. */
+    function checkCancel() {
+      if (opts.isCancelled && opts.isCancelled()) { var err = new Error('Rendering was cancelled.'); err.cancelled = true; throw err; }
+    }
     rendered.events.forEach(function (ev) {
       var t = 0.05 + ev.beat * spb, k = Math.floor(t / CHUNK);
       (chunks[k] = chunks[k] || { start: k * CHUNK, end: 0, evs: [] }).evs.push(ev);
@@ -3378,6 +3510,7 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
     var count = chunks.filter(Boolean).length, finished = 0;
     var done = chunks.reduce(function (p, ch) {
       return !ch ? p : p.then(function () {
+        checkCancel();
         var oc = new OAC(1, Math.max(1, Math.ceil((ch.end - ch.start) * sr)), sr);
         var parts = makeParts(oc, oc.destination, mix);
         ch.evs.forEach(function (ev) { scheduleEvent(oc, parts, ev, 0.05 + ev.beat * spb - ch.start, spb, sound); });
@@ -3389,6 +3522,7 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
       });
     }, Promise.resolve());
     return done.then(function () {
+      checkCancel();
       var oc = new OAC(1, frames, sr), buf = oc.createBuffer(1, frames, sr), src = oc.createBufferSource();
       buf.getChannelData(0).set(raw);
       src.buffer = buf;
@@ -3578,14 +3712,60 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
   }
   function clear(el) { while (el && el.firstChild) el.removeChild(el.firstChild); return el; }
 
-  var toastTimer = null;
-  function toast(msg, kind) {
+  /* Toasts queue so a warning is never wiped by the next message before it can be read.
+     Routine messages may replace a routine one; warnings and stamps wait their turn,
+     stay longer, can be closed, and pause while hovered or focused. Errors stay until closed. */
+  var toastTimer = null, toastCur = null, toastQueue = [], toastBound = false;
+  var TOAST_MS = { warn: 6000, stamp: 5000 };
+  function toastSticky(kind) { return kind === 'warn' || kind === 'stamp' || kind === 'error'; }
+  function toastHide() {
+    var el = document.getElementById('toast');
+    clearTimeout(toastTimer);
+    toastCur = null;
+    if (el) el.className = 'toast';
+    if (toastQueue.length) { var n = toastQueue.shift(); toastShow(n.msg, n.kind); }
+  }
+  function toastArm() {
+    clearTimeout(toastTimer);
+    if (!toastCur || toastCur.kind === 'error') return;
+    toastTimer = setTimeout(toastHide, TOAST_MS[toastCur.kind] || 3600);
+  }
+  function toastShow(msg, kind) {
     var el = document.getElementById('toast');
     if (!el) return;
-    el.textContent = msg;
-    el.className = 'toast show' + (kind ? ' toast--' + kind : '');
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { el.className = 'toast'; }, 3600);
+    if (!toastBound) {
+      toastBound = true;
+      var pause = function () { clearTimeout(toastTimer); };
+      el.addEventListener('mouseenter', pause);
+      el.addEventListener('focusin', pause);
+      el.addEventListener('mouseleave', toastArm);
+      el.addEventListener('focusout', toastArm);
+    }
+    toastCur = { msg: msg, kind: kind || '' };
+    clear(el);
+    el.appendChild(h('span', { class: 'toast-msg' }, msg));
+    if (toastSticky(kind)) el.appendChild(h('button', { type: 'button', class: 'toast-close', 'aria-label': 'Close message', onclick: toastHide }, '×'));
+    el.className = 'toast show' + (kind ? ' toast--' + kind : '') + (toastSticky(kind) ? ' has-close' : '');
+    toastArm();
+  }
+  function toast(msg, kind) {
+    msg = String(msg);
+    kind = kind || '';
+    if (toastCur && toastCur.msg === msg && toastCur.kind === kind) { toastArm(); return; }
+    if (toastQueue.some(function (t) { return t.msg === msg && t.kind === kind; })) return;
+    if (!toastCur || !toastSticky(toastCur.kind)) {
+      // Nothing important on screen: show now. A routine message waits if a warning is queued ahead of it.
+      if (!toastSticky(kind) && toastQueue.length) { toastQueue.push({ msg: msg, kind: kind }); return; }
+      toastShow(msg, kind);
+      return;
+    }
+    toastQueue.push({ msg: msg, kind: kind });
+    if (toastQueue.length > 5) {
+      // Keep the queue short: drop the oldest routine message first.
+      var i = -1;
+      toastQueue.some(function (t, k) { if (!toastSticky(t.kind)) { i = k; return true; } return false; });
+      toastQueue.splice(i === -1 ? 0 : i, 1);
+    }
   }
 
   var modalCount = 0;
@@ -3603,6 +3783,37 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
     }
     if (t) { try { t.focus({ preventScroll: true }); } catch (e) { t.focus(); } }
   }
+  /* Open dialogs (modals and the sing-along stage) form a stack. Only the top one handles
+     Escape and Tab, so one Escape closes one dialog and Tab never leaves the top dialog. */
+  var layers = [];
+  function trapFocus(box, opts) {
+    opts = opts || {};
+    layers.push(box);
+    function onKey(e) {
+      if (layers[layers.length - 1] !== box) return;
+      if (e.key === 'Escape') {
+        if (!opts.onEscape) return;
+        e.preventDefault(); e.stopPropagation();
+        opts.onEscape();
+        return;
+      }
+      if (e.key === 'Tab') {
+        var f = focusables(box);
+        if (!f.length) return;
+        var i = f.indexOf(document.activeElement); // -1 when focus is on a non-tabbable spot such as a heading
+        if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); }
+        else if (!e.shiftKey && (i === f.length - 1 || i === -1 && !box.contains(document.activeElement))) { e.preventDefault(); f[0].focus(); }
+      }
+    }
+    document.addEventListener('keydown', onKey, true);
+    return {
+      release: function () {
+        var k = layers.indexOf(box);
+        if (k !== -1) layers.splice(k, 1);
+        document.removeEventListener('keydown', onKey, true);
+      }
+    };
+  }
   function modal(opts) {
     var id = 'modal-title-' + (++modalCount);
     var prev = document.activeElement;
@@ -3619,7 +3830,7 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
       if (closed) return;
       closed = true;
       overlay.remove();
-      document.removeEventListener('keydown', onKey, true);
+      trap.release();
       restoreFocus(prev);
       if (opts.onClose) opts.onClose(result);
     }
@@ -3632,18 +3843,8 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
     });
     box.appendChild(actions);
     overlay.appendChild(box);
-    function onKey(e) {
-      if (e.key === 'Escape' && opts.dismissible !== false) { e.preventDefault(); close(); return; }
-      if (e.key === 'Tab') {
-        var f = focusables(box);
-        if (!f.length) return;
-        var i = f.indexOf(document.activeElement); // -1 when focus is on a non-tabbable spot such as a heading
-        if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); }
-        else if (!e.shiftKey && (i === f.length - 1 || i === -1 && !box.contains(document.activeElement))) { e.preventDefault(); f[0].focus(); }
-      }
-    }
     overlay.addEventListener('click', function (e) { if (e.target === overlay && opts.dismissible !== false) close(); });
-    document.addEventListener('keydown', onKey, true);
+    var trap = trapFocus(box, { onEscape: opts.dismissible !== false ? function () { close(); } : null });
     document.body.appendChild(overlay);
     var api = { close: close, box: box, body: body };
     setTimeout(function () {
@@ -3693,6 +3894,10 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
     return { el: el, say: say, setTips: function (t) { tips = t; tipIndex = 0; }, hasActions: function () { return acts.children.length > 0; } };
   }
 
+  /* SWH.NO_DOWNLOADS: nothing in this game sets it. A page that embeds the game where file downloads
+     are blocked (for example a sandboxed frame) can set window.SWH = { NO_DOWNLOADS: true } before the
+     scripts load. Then backups and lyric sheets open as text to copy, and the WAV button is replaced by
+     a short note. Left unset, downloads work normally. */
   function downloadText(filename, text, mime) {
     if (SWH.NO_DOWNLOADS) { showTextBox(filename, text); return; }
     var blob = new Blob([text], { type: mime || 'application/json' });
@@ -3763,8 +3968,10 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
     return ok;
   }
 
+  /* True for the device setting or the game's own Options > Animation > Reduced. */
   function reducedMotion() {
-    return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (document.body && document.body.classList.contains('motion-reduced')) return true;
+    return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   }
 
   function confetti() {
@@ -3789,6 +3996,42 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
   }
 
   /* Radio-style button group. options: [{value,label,sub?}] */
+  /* Arrow keys for radio groups and tab lists, with one tab stop per group (roving tabindex).
+     Moving with the arrows also chooses the item, like native radio buttons. Rooms usually redraw
+     after a choice, so focus is put back on the same item in the redrawn group. */
+  function rovingKeys(group, attr, vertical) {
+    function items(g) { return Array.prototype.filter.call(g.children, function (c) { return c.hasAttribute && c.hasAttribute(attr); }); }
+    var all = items(group);
+    var cur = all.filter(function (c) { return c.getAttribute('aria-checked') === 'true' || c.getAttribute('aria-selected') === 'true'; })[0] || all[0];
+    all.forEach(function (c) { c.setAttribute('tabindex', c === cur ? '0' : '-1'); });
+    group.addEventListener('keydown', function (e) {
+      var list = items(group).filter(function (c) { return !c.disabled; });
+      var i = list.indexOf(document.activeElement);
+      if (i === -1 || e.altKey || e.ctrlKey || e.metaKey) return;
+      var k = e.key, j;
+      if (k === 'ArrowRight' || (vertical && k === 'ArrowDown')) j = (i + 1) % list.length;
+      else if (k === 'ArrowLeft' || (vertical && k === 'ArrowUp')) j = (i - 1 + list.length) % list.length;
+      else if (k === 'Home') j = 0;
+      else if (k === 'End') j = list.length - 1;
+      else return;
+      e.preventDefault();
+      var target = list[j], val = target.getAttribute(attr), role = group.getAttribute('role'), label = group.getAttribute('aria-label');
+      list.forEach(function (c) { c.setAttribute('tabindex', c === target ? '0' : '-1'); });
+      target.focus();
+      target.click();
+      setTimeout(function () {
+        if (document.body.contains(target)) { if (document.activeElement !== target) target.focus(); return; }
+        var groups = document.querySelectorAll('[role="' + role + '"]');
+        for (var g = 0; g < groups.length; g++) {
+          if (groups[g].getAttribute('aria-label') !== label) continue;
+          var hit = items(groups[g]).filter(function (c) { return c.getAttribute(attr) === val; })[0];
+          if (hit) { hit.focus(); return; }
+        }
+      }, 0);
+    });
+    return group;
+  }
+
   function choiceGroup(label, options, value, onChange, cls) {
     var group = h('div', { class: 'choice-group ' + (cls || ''), role: 'radiogroup', 'aria-label': label });
     options.forEach(function (o) {
@@ -3799,7 +4042,7 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
         onclick: function () { onChange(o.value); }
       }, h('span', { class: 'choice-label' }, o.label), o.sub ? h('span', { class: 'choice-sub' }, o.sub) : null));
     });
-    return group;
+    return rovingKeys(group, 'data-value', true);
   }
 
   var ICONS = {
@@ -3817,7 +4060,7 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
   function icon(name) { return h('span', { class: 'ico', html: ICONS[name] || '' }); }
 
   SWH.UI = {
-    h: h, clear: clear, toast: toast, modal: modal, confirmBox: confirmBox, guide: guide,
+    h: h, clear: clear, toast: toast, modal: modal, trapFocus: trapFocus, rovingKeys: rovingKeys, confirmBox: confirmBox, guide: guide,
     downloadText: downloadText, downloadBlob: downloadBlob, showTextBox: showTextBox, copyText: copyText, canSpeak: canSpeak, speak: speak, stopSpeaking: stopSpeaking, confetti: confetti, formatDate: formatDate,
     choiceGroup: choiceGroup, icon: icon, reducedMotion: reducedMotion, restoreFocus: restoreFocus
   };
@@ -4008,10 +4251,13 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
         '<ellipse cx="' + (bsh[0] - bsh[2] * 0.3) + '" cy="' + (bsh[1] - bsh[2] * 0.3) + '" rx="' + (bsh[2] * 0.4) + '" ry="' + (bsh[2] * 0.25) + '" fill="#fff" opacity=".18"/>');
     });
     var flowerColors = ['#ff6f9a', '#ffd23f', '#ff7a59', '#b57bff', '#4cc9f0', '#ffffff'];
-    for (var f = 0; f < Math.min(24, stampCount); f++) {
+    // One flower per stamp. The first 24 fill the two beds; any more line up in front, near the path.
+    var flowerMax = SWH.Stamps && SWH.Stamps.LIST ? SWH.Stamps.LIST.length : 24;
+    for (var f = 0; f < Math.min(flowerMax, stampCount); f++) {
       var left = f % 2 === 0, slot = Math.floor(f / 2);
       var fx = left ? 230 - slot * 18 : 410 + slot * 18;
       var fy = 812 + (slot % 3) * 18;
+      if (f >= 24) { var k = f - 24, col = Math.floor(k / 2); left = k % 2 === 0; fx = left ? 221 - col * 18 : 419 + col * 18; fy = 860; }
       parts.push('<g><line x1="' + fx + '" y1="' + fy + '" x2="' + fx + '" y2="' + (fy + 18) + '" stroke="#3f8f3a" stroke-width="3"/>' +
         '<circle cx="' + fx + '" cy="' + fy + '" r="7" fill="' + flowerColors[f % 6] + '"/><circle cx="' + fx + '" cy="' + fy + '" r="2.6" fill="#ffd166"/></g>');
     }
@@ -4174,13 +4420,34 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
   ];
 
   var state = { section: 'verse1', focus: { key: 'verse1', i: 0 }, rhythmOpen: null, spark: 0, choosingTopic: false };
-  var app, shell, guide, refs, lastSel = null, playing = null;
+  var app, shell, guide, refs, lastSel = null, playing = null, rhymeNoteTimer = null, lastRhymeNote = '';
+  // Typing makes one undo step per burst: a new step starts on another line or after a short pause.
+  var typing = null;
+  function typingUndo(key, i, label) {
+    var now = Date.now(), same = typing && typing.key === key && typing.i === i && now - typing.at < 1500;
+    typing = { key: key, i: i, at: now };
+    return same ? null : 'Edit ' + label + ' line ' + (i + 1);
+  }
+  function renderHist() {
+    if (!refs || !refs.hist) return;
+    UI.clear(refs.hist);
+    app.historyButtons().forEach(function (b) { refs.hist.appendChild(b); });
+  }
+  function announceRhymes(text) {
+    clearTimeout(rhymeNoteTimer);
+    rhymeNoteTimer = setTimeout(function () {
+      if (!refs || !refs.rhymeLive || text === lastRhymeNote) return;
+      lastRhymeNote = text;
+      refs.rhymeLive.textContent = text;
+    }, 800);
+  }
 
   function song() { return app.song; }
   function topic() { return L.TOPICS.filter(function (t) { return t.id === song().topic; })[0] || null; }
 
   function mount(container, a) {
     app = a;
+    typing = null;
     var s = song();
     state.choosingTopic = !s.topic;
     guide = UI.guide('quill', { tips: TIPS });
@@ -4192,12 +4459,16 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
     var aside = h('aside', { class: 'room-aside' });
     refs.topic = h('div', { class: 'panel topic-panel' });
     refs.write = h('div', { class: 'panel write-panel' });
-    refs.rhyme = h('div', { class: 'panel rhyme-panel', 'aria-live': 'polite' });
+    refs.rhyme = h('div', { class: 'panel rhyme-panel' });
+    // The panel redraws on every keystroke, so screen readers hear only a short summary, once typing pauses.
+    refs.rhymeLive = h('div', { class: 'sr-only', 'aria-live': 'polite' });
+    lastRhymeNote = '';
     refs.scraps = h('div', { class: 'panel scraps-panel' });
     refs.challenges = h('div');
     main.appendChild(refs.topic);
     main.appendChild(refs.write);
     aside.appendChild(refs.rhyme);
+    aside.appendChild(refs.rhymeLive);
     aside.appendChild(refs.scraps);
     aside.appendChild(refs.challenges);
     shell.body.appendChild(main);
@@ -4211,7 +4482,7 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
     app.renderRoomNav('lyrics', shell.nav);
   }
 
-  function unmount() { A.stop(); UI.stopSpeaking(); playing = null; }
+  function unmount() { A.stop(); UI.stopSpeaking(); playing = null; clearTimeout(rhymeNoteTimer); }
 
   /* ---------------- Topic & sparks ---------------- */
   function renderTopic() {
@@ -4269,12 +4540,14 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
       var on = sec.key === state.section;
       tabs.appendChild(h('button', {
         type: 'button', role: 'tab', 'aria-selected': on ? 'true' : 'false', class: 'tab' + (on ? ' on' : ''), 'data-section': sec.key,
+        'aria-controls': on ? 'lyric-lines' : null,
         onclick: function () { state.section = sec.key; state.rhythmOpen = null; state.focus = { key: sec.key, i: 0 }; renderWrite(); renderRhyme(); }
       }, sec.label, h('span', { class: 'tab-count' + (filled ? ' some' : '') }, filled + '/4')));
     });
-    el.appendChild(tabs);
+    el.appendChild(UI.rovingKeys(tabs, 'data-section'));
     var sec = SECTIONS.filter(function (x) { return x.key === state.section; })[0];
-    el.appendChild(h('div', { class: 'section-head' }, h('p', { class: 'section-intro' }, sec.intro),
+    refs.hist = h('span', { class: 'row lyric-hist' });
+    el.appendChild(h('div', { class: 'section-head' }, h('p', { class: 'section-intro' }, sec.intro), refs.hist,
       UI.canSpeak() ? h('button', { type: 'button', class: 'btn btn-small', 'data-test': 'speak', onclick: function () {
         var said = UI.speak(song().lyrics[sec.key], function () { /* finished */ });
         if (!said) { UI.toast('Write a line first, then I can read it to you.'); return; }
@@ -4284,10 +4557,11 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
     refs.scheme = h('div', { class: 'scheme' });
     el.appendChild(refs.scheme);
     refs.lines = [];
-    var list = h('div', { class: 'lines', role: 'tabpanel', 'aria-label': sec.label + ' lyrics' });
+    var list = h('div', { class: 'lines', id: 'lyric-lines', role: 'tabpanel', 'aria-label': sec.label + ' lyrics' });
     for (var i = 0; i < 4; i++) list.appendChild(lineRow(sec, i));
     el.appendChild(list);
     updateScheme();
+    renderHist();
   }
 
   function lineRow(sec, i) {
@@ -4307,7 +4581,8 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
     var scrapBtn = h('button', { type: 'button', class: 'btn-mini', 'aria-label': 'Move line ' + (i + 1) + ' to scrap paper', onclick: function () {
       var text = song().lyrics[sec.key][i];
       if (!text.trim()) { UI.toast('That line is empty.'); return; }
-      app.commit(function (x) { x.scraps.unshift(text); x.scraps = x.scraps.slice(0, 30); x.lyrics[sec.key][i] = ''; });
+      typing = null;
+      app.commit(function (x) { x.scraps.unshift(text); x.scraps = x.scraps.slice(0, 30); x.lyrics[sec.key][i] = ''; }, { undo: 'Move line to scrap paper' });
       guide.say('Saved to scrap paper. Nothing is lost. Try a fresh version of that line.');
       renderWrite(); renderScraps(); afterChange();
     } }, 'Scrap');
@@ -4324,7 +4599,7 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
     input.addEventListener('input', function () {
       track();
       var v = input.value.slice(0, 90);
-      app.commit(function (x) { x.lyrics[sec.key][i] = v; });
+      app.commit(function (x) { x.lyrics[sec.key][i] = v; }, { undo: typingUndo(sec.key, i, sec.label) });
       updateLine(i);
       updateScheme();
       updateTabCounts();
@@ -4343,6 +4618,11 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
     return row;
   }
 
+  /* Screen readers ignore aria-label on a plain span, so give labelled spans role="img". */
+  function spanLabel(el, label) {
+    if (label) { el.setAttribute('role', 'img'); el.setAttribute('aria-label', label); }
+    else { el.removeAttribute('role'); el.removeAttribute('aria-label'); }
+  }
   function updateLine(i) {
     var r = refs.lines[i];
     if (!r) return;
@@ -4354,13 +4634,13 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
       // Every verse sings the same melody, so a line that matches verse 1 fits the tune as written.
       r.syl.textContent = (n ? '\u2248' + n : '\u2013') + ' / ' + ref + ' syl';
       r.syl.className = 'syl syl-ref' + (n && Math.abs(n - ref) <= 1 ? ' syl-match' : '');
-      r.syl.setAttribute('aria-label', (n ? 'about ' + n : 'no') + ' syllables; verse 1 line ' + (i + 1) + ' has about ' + ref);
+      spanLabel(r.syl, (n ? 'about ' + n : 'no') + ' syllables; verse 1 line ' + (i + 1) + ' has about ' + ref);
       r.syl.title = 'Verse 1, line ' + (i + 1) + ' has about ' + ref + ' syllables. Lines close to that fit the same tune.';
       return;
     }
     r.syl.className = 'syl';
     r.syl.textContent = n ? '\u2248' + n + ' syl' : '';
-    r.syl.setAttribute('aria-label', n ? 'about ' + n + ' syllables' : '');
+    spanLabel(r.syl, n ? 'about ' + n + ' syllables' : '');
   }
 
   function updateTabCounts() {
@@ -4383,7 +4663,7 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
       if (!r) return;
       r.tag.textContent = L1 && sch.rhymed[i] ? L1 : '';
       r.tag.style.background = L1 && sch.rhymed[i] ? TAG_COLORS[L1] || '#ddd' : 'transparent';
-      r.tag.setAttribute('aria-label', L1 && sch.rhymed[i] ? 'rhyme group ' + L1 : '');
+      spanLabel(r.tag, L1 && sch.rhymed[i] ? 'rhyme group ' + L1 : '');
     });
     var el = UI.clear(refs.scheme);
     var filled = lines.filter(function (l) { return l.trim(); }).length;
@@ -4445,6 +4725,7 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
     var pre = before && !/\s$/.test(before) ? ' ' : '';
     var post = after && !/^[\s.,!?]/.test(after) ? ' ' : '';
     var nv = (before + pre + word + post + after).slice(0, 90);
+    typing = null; // an added word is its own undo step
     input.value = nv;
     var pos = Math.min(nv.length, (before + pre + word).length);
     input.focus();
@@ -4464,14 +4745,18 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
     if (!word) {
       el.appendChild(h('p', { class: 'muted' }, 'Type a line, and I will look for words that rhyme with its last word.'));
       el.appendChild(h('p', { class: 'small muted' }, 'Rhyming is a tool, not a rule.'));
+      announceRhymes('');
       return;
     }
     var res = L.rhymesWith(word);
     el.appendChild(h('p', null, 'Rhymes for ', h('strong', null, '“' + word + '”'), h('span', { class: 'muted small' }, ' (from ' + basis + ')')));
     if (!res.perfect.length && !res.near.length) {
       el.appendChild(h('p', { class: 'muted' }, 'I do not know rhymes for that one yet. Try saying it out loud and listing words with the same ending sound.'));
+      announceRhymes('No rhymes found for ' + word + '.');
       return;
     }
+    var nR = res.perfect.length + res.near.length;
+    announceRhymes(nR + ' rhyme' + (nR === 1 ? '' : 's') + ' for ' + word + '.');
     var chips = function (list) {
       var row = h('div', { class: 'chip-row' });
       list.forEach(function (w) { row.appendChild(h('button', { type: 'button', class: 'chip', onmousedown: keepSel, onclick: function () { insertWord(w); } }, w)); });
@@ -4495,8 +4780,10 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
       list.appendChild(h('li', null, h('span', { class: 'scrap-text' }, text),
         h('button', { type: 'button', class: 'btn-mini', 'aria-label': 'Use this scrap in a line', onclick: function () { useScrap(idx); } }, 'Use'),
         h('button', { type: 'button', class: 'btn-mini', 'aria-label': 'Throw this scrap away', onclick: function () {
-          app.commit(function (x) { x.scraps.splice(idx, 1); });
+          typing = null;
+          app.commit(function (x) { x.scraps.splice(idx, 1); }, { undo: 'Throw away a scrap' });
           renderScraps();
+          renderHist();
         } }, '✕')));
     });
     el.appendChild(list);
@@ -4509,12 +4796,13 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
     var key = state.section;
     var i = f ? f.i : s.lyrics[key].findIndex(function (l) { return !l.trim(); });
     if (i < 0) i = 0;
+    typing = null;
     app.commit(function (x) {
       var old = x.lyrics[key][i];
       x.scraps.splice(idx, 1);
       if (old.trim()) x.scraps.unshift(old);
       x.lyrics[key][i] = text;
-    });
+    }, { undo: 'Use a scrap' });
     guide.say('Back on the page in line ' + (i + 1) + '.');
     renderWrite(); renderScraps(); renderRhyme(); afterChange();
   }
@@ -4525,6 +4813,7 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
     refs.challenges.appendChild(app.challengeList('lyrics'));
   }
   function afterChange() {
+    renderHist();
     app.renderRoomNav('lyrics', shell.nav);
     app.refreshProps(shell, 'lyrics');
   }
@@ -4646,7 +4935,7 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
     }, 'choices-3'));
     var tabs = h('div', { class: 'bar-tabs', role: 'tablist', 'aria-label': 'Bars' });
     for (var b = 0; b < 4; b++) tabs.appendChild(barTab(b));
-    el.appendChild(tabs);
+    el.appendChild(UI.rovingKeys(tabs, 'data-bar'));
   }
   function noteCountLabel(k) { var n = M.countNotes(song().melody[k]); return n ? n + ' note' + (n === 1 ? '' : 's') : 'empty'; }
   function barTab(b) {
@@ -4658,7 +4947,7 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
     var on = b === state.bar;
     return h('button', {
       type: 'button', role: 'tab', 'aria-selected': on ? 'true' : 'false', class: 'bar-tab' + (on ? ' on' : '') + (state.playBar === b ? ' playing' : ''), 'data-bar': b,
-      'aria-label': 'Bar ' + (b + 1) + ', ' + bar.length + ' notes',
+      'aria-label': 'Bar ' + (b + 1) + ', ' + bar.length + ' notes', 'aria-controls': on ? 'melody-roll' : null,
       onclick: function () { state.bar = b; state.sel = null; renderAll(); }
     }, h('span', { class: 'bar-tab-label' }, 'Bar ' + (b + 1)), mini);
   }
@@ -4668,7 +4957,7 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
     var el = refs.editor;
     refs.context = h('div', { class: 'melody-context' });
     refs.brushes = h('div', { class: 'brush-row' });
-    refs.roll = h('div', { class: 'roll', role: 'group', 'aria-label': 'Note grid' });
+    refs.roll = h('div', { class: 'roll', id: 'melody-roll', role: 'group', 'aria-label': 'Note grid' });
     refs.selTools = h('div', { class: 'sel-tools', 'aria-live': 'polite' });
     refs.transport = h('div', { class: 'transport' });
     refs.tools = h('div', { class: 'tool-row' });
@@ -4804,10 +5093,13 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
     var midi = M.degreeToMidi(d, song().key);
     if (!state.writeKeys || state.demo) { A.previewNote(midi, song().sound.lead, 0.5); return; }
     // the next free spot: after the last note of this bar, or the next bar with room
-    var b = state.bar;
+    var from = state.bar, b = from;
     while (b < 4 && barEnd(bars()[b]) >= M.STEPS_PER_BAR) b++;
     if (b > 3) { A.previewNote(midi, song().sound.lead, 0.5); say('Every bar from here on is full. Pick an earlier bar or clear one to write more.'); return; }
-    if (b !== state.bar) { state.bar = b; say('Bar ' + b + ' is full, so I moved on to bar ' + (b + 1) + '.'); }
+    if (b !== from) {
+      state.bar = b;
+      say((b - from > 1 ? 'Bars ' + (from + 1) + '–' + b + ' are full' : 'Bar ' + b + ' is full') + ', so I moved on to bar ' + (b + 1) + '.');
+    }
     var at = barEnd(curBar()), prev = curBar(), res = M.placeNote(prev, at, state.brush, d);
     commitBar(res.bar, 'Add note');
     state.sel = null;
@@ -5054,6 +5346,8 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
     if (state.demo) { el.appendChild(h('p', { class: 'muted small' }, 'This is a demonstration. Use it as a starting point, or go back to your own melody.')); return; }
     if (!n) {
       el.appendChild(h('p', { class: 'hint' }, 'Tap an empty square to add a note, or drag sideways from it to draw a longer one. Tap a note to select it and change it.'));
+      // Shown until this section has a note; hidden on touch-only screens (see style.css).
+      if (!M.countNotes(song().melody[state.section])) el.appendChild(h('p', { class: 'hint kbd-hint small' }, 'With a keyboard: arrow keys move around the grid and Enter adds a note. On a selected note, arrow keys move it, + and − change its length, and Delete removes it.'));
       return;
     }
     el.appendChild(h('p', { class: 'sel-label' }, h('strong', null, 'Selected: ' + M.degreeName(n.p)), ' · ' + lengthName(n.l) + ' · on ' + stepName(n.s)));
@@ -5247,11 +5541,11 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
     var bars3 = [1, 2, 3].map(function (k) { return '<line x1="' + (k * W / 4) + '" y1="0" x2="' + (k * W / 4) + '" y2="' + H + '" stroke="#2b2140" stroke-opacity=".15" stroke-dasharray="3 3"/>'; }).join('');
     el.appendChild(h('div', { class: 'shape-plot', html: '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" aria-hidden="true">' + bars3 +
       '<path d="' + path + '" fill="none" stroke="#2b2140" stroke-opacity=".35" stroke-width="2" vector-effect="non-scaling-stroke"/>' + segs + '</svg>' }));
-    var steps = Math.round(sh.stepShare * 100);
+    var steps = Math.round(sh.stepShare * 100), skips = Math.round(sh.skipShare * 100);
     el.appendChild(h('ul', { class: 'shape-facts' },
       h('li', null, CONTOUR_TEXT[sh.contour]),
       h('li', null, 'It spans ' + sh.range + ' row' + (sh.range === 1 ? '' : 's') + ', from ' + M.degreeName(sh.low.p) + ' up to ' + M.degreeName(sh.high.p) + (sh.range > 8 ? ', a wide range to sing.' : sh.range <= 4 ? ', a narrow, easy-to-sing range.' : '.')),
-      h('li', null, sh.count > 1 ? (steps + '% of the moves go to a neighboring row' + (sh.leaps ? ', with ' + sh.leaps + ' bigger leap' + (sh.leaps === 1 ? '' : 's') : '') + (sh.repeats ? ' and ' + sh.repeats + ' repeated note' + (sh.repeats === 1 ? '' : 's') : '') + '.') : 'One note so far.'),
+      h('li', null, sh.count > 1 ? (steps + '% of the moves go to a neighboring row' + (skips ? ', ' + skips + '% skip one row' : '') + (sh.leaps ? ', with ' + sh.leaps + ' bigger leap' + (sh.leaps === 1 ? '' : 's') : '') + (sh.repeats ? ' and ' + sh.repeats + ' repeated note' + (sh.repeats === 1 ? '' : 's') : '') + '.') : 'One note so far.'),
       h('li', null, 'The highest point lands in bar ' + (sh.high.bar + 1) + '.')));
   }
 
@@ -5273,9 +5567,14 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
   var POTS = [{ key: 'verse', label: 'Verse chords', type: 'verse1' }, { key: 'chorus', label: 'Chorus chords', type: 'chorus' },
     { key: 'bridge', label: 'Bridge chords', type: 'bridge', optional: true }];
   var POT_NAMES = { verse: 'Verse', chorus: 'Chorus', bridge: 'Bridge' };
+  /* Tips that name chords are built for the song's key each time the room opens. */
+  function tips(key) {
+    return [
+      'Every chord in the pantry fits your song\'s key (' + M.keyLabel(key) + '), except the spice jars. Those are borrowed from outside it, so use them for a surprise.',
+      'Try ending a progression on ' + M.chordDisplay('G', key) + ' and then on ' + M.chordDisplay('C', key) + '. One feels like a question, the other like an answer.'
+    ].concat(TIPS);
+  }
   var TIPS = [
-    'Every chord in the pantry fits the key of C, so nothing is off limits.',
-    'Try ending a progression on G and then on C. One feels like a question, the other like an answer.',
     'Minor chords are not sad by rule. They just add shade. How it feels is up to your ears.',
     'Giving the chorus different chords from the verse makes it stand out when it arrives.',
     'The spice jars step outside the key. Use them for a surprise.',
@@ -5293,7 +5592,7 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
     var s = song();
     var firstEmpty = findEmpty();
     state.sel = firstEmpty || { key: 'verse', i: 0 };
-    guide = UI.guide('bramble', { tips: TIPS });
+    guide = UI.guide('bramble', { tips: tips(s.key) });
     guide.say(firstEmpty && !s.chords.verse.some(Boolean) ? "Welcome to the kitchen! I'm Bramble. Chords are the flavor under your melody. Tap a jar to taste it. If a slot is selected, the chord goes in." :
       'Back for seconds? Pick a slot, then tap a jar to swap the flavor.');
     shell = app.roomShell('chords', guide);
@@ -5501,7 +5800,8 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
         h('p', { class: 'small' }, r.note),
         h('div', { class: 'row' },
           h('button', { type: 'button', class: 'btn btn-small', 'data-test': 'recipe-' + r.id + '-verse', onclick: function () { loadRecipe(r, 'verse'); } }, 'Use for verse'),
-          h('button', { type: 'button', class: 'btn btn-small', 'data-test': 'recipe-' + r.id + '-chorus', onclick: function () { loadRecipe(r, 'chorus'); } }, 'Use for chorus'))));
+          h('button', { type: 'button', class: 'btn btn-small', 'data-test': 'recipe-' + r.id + '-chorus', onclick: function () { loadRecipe(r, 'chorus'); } }, 'Use for chorus'),
+          h('button', { type: 'button', class: 'btn btn-small', 'data-test': 'recipe-' + r.id + '-bridge', onclick: function () { loadRecipe(r, 'bridge'); } }, 'Use for bridge'))));
     });
   }
 
@@ -5555,7 +5855,9 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
     app = a;
     state.sel = null; state.playing = false; state.playIdx = -1;
     guide = UI.guide('timber', { tips: TIPS });
-    guide.say("Howdy, I'm Timber. These blocks are your song's sections. I set up a common order to start: verse, chorus, verse, chorus. Play it, then rebuild it however you like.");
+    var isDefault = song().arrangement.join(',') === 'verse1,chorus,verse2,chorus';
+    guide.say(isDefault ? "Howdy, I'm Timber. These blocks are your song's sections. I set up a common order to start: verse, chorus, verse, chorus. Play it, then rebuild it however you like." :
+      "Howdy, I'm Timber. Here are your song's sections in order. Play it, then change anything you like.");
     shell = app.roomShell('structure', guide);
     refs = {};
     var main = h('div', { class: 'room-main' });
@@ -5584,8 +5886,13 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
     app.refreshProps(shell, 'structure');
   }
 
+  /* Building a valid order here counts as the room's work, the same as pressing Play or Next,
+     so leaving through the House button does not keep the Studio locked. */
   function setArrangement(arr, label) {
-    app.commit(function (s) { s.arrangement = arr.slice(0, M.MAX_BLOCKS); }, { undo: label });
+    app.commit(function (s) {
+      s.arrangement = arr.slice(0, M.MAX_BLOCKS);
+      if (app.structureValid()) s.flags.structureOK = true;
+    }, { undo: label });
   }
 
   /* ---------------- Timeline ---------------- */
@@ -5852,6 +6159,9 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
 
   var state = { playing: false, beat: 0, rendered: null, from: 0, lastLoc: null, loop: false, noteMap: null, karaokeKey: '' };
   var app, shell, guide, refs;
+  /* The audio file being made, if any. Kept outside the room so leaving and coming back
+     shows its progress instead of starting a second one (two at once is heavy on phones). */
+  var wavJob = null;
   function song() { return app.song; }
   function settings() { return app.profile.settings; }
 
@@ -6062,14 +6372,6 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
 
   /* ---------------- Sing-along stage: big lyrics for actually singing ---------------- */
   var stageEl = null;
-  function stageKey(e) {
-    if (e.key === 'Escape') { e.preventDefault(); closeStage(); return; }
-    if (e.key === 'Tab' && stageEl) { // keep Tab on the stage's two buttons, like other dialogs
-      var f = [stageEl.play, stageEl.close], i = f.indexOf(document.activeElement);
-      e.preventDefault();
-      f[i === -1 ? 0 : (i + 1) % 2].focus();
-    }
-  }
   function openStage() {
     closeStage();
     var prev = document.activeElement;
@@ -6093,8 +6395,9 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
       h('div', { class: 'sing-middle' }, chord, cur, next),
       band, bar, h('div', { class: 'sing-controls' }, playBtn, closeBtn));
     document.body.appendChild(ov);
-    document.addEventListener('keydown', stageKey, true);
-    stageEl = { ov: ov, cur: cur, next: next, chord: chord, sect: sect, fill: fill, play: playBtn, close: closeBtn, key: null, prev: prev, band: members, beat: -1 };
+    // Keep Tab inside the stage and let Escape close it (shared with the other dialogs).
+    var trap = UI.trapFocus(ov, { onEscape: closeStage });
+    stageEl = { trap: trap, ov: ov, cur: cur, next: next, chord: chord, sect: sect, fill: fill, play: playBtn, close: closeBtn, key: null, prev: prev, band: members, beat: -1 };
     updateStage(null, state.beat || 0, -1);
     playBtn.focus();
   }
@@ -6102,7 +6405,7 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
     if (!stageEl) return;
     var prev = stageEl.prev;
     stageEl.ov.remove();
-    document.removeEventListener('keydown', stageKey, true);
+    stageEl.trap.release();
     stageEl = null;
     UI.restoreFocus(prev);
   }
@@ -6291,31 +6594,57 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
     var saved = s.flags.saved;
     el.appendChild(h('p', { class: 'small' }, saved ? 'This song is on your Song Shelf and keeps saving as you work.' : 'Your work autosaves on this device. Press Save to put it on your Song Shelf.'));
     var wavBtn = SWH.NO_DOWNLOADS ? h('p', { class: 'small muted' }, 'Saving an audio file works in the downloadable version of the game, not on this page.') :
-      h('button', { type: 'button', class: 'btn', 'data-test': 'export-wav', onclick: function (e) {
-        var btn = e.currentTarget;
-        btn.disabled = true;
-        btn.textContent = 'Making your audio file…';
-        A.renderWav(M.renderSong(song()), { tempo: song().tempo, onProgress: function (f) { btn.textContent = 'Making your audio file… ' + Math.round(f * 100) + '%'; } }).then(function (blob) {
-          UI.downloadBlob(S.safeFileStem(song().title) + '.wav', blob);
-          UI.toast('Audio file ready: ' + Math.round(blob.size / 1024) + ' KB.', 'good');
-        }, function () { UI.toast('This browser could not make an audio file.', 'warn'); })
-          .then(function () { if (document.body.contains(btn)) renderSave(); });
-      } }, 'Save audio file (.wav)');
+      wavJob ? h('div', { class: 'wav-job' },
+        h('button', { type: 'button', class: 'btn', 'data-test': 'export-wav', disabled: true }, wavLabel(wavJob)),
+        h('button', { type: 'button', class: 'btn btn-small', 'data-test': 'export-wav-cancel', onclick: function () {
+          if (wavJob) wavJob.cancelled = true;
+          wavJob = null;
+          UI.toast('Audio file cancelled.');
+          renderSave();
+          var again = refs.save.querySelector('[data-test="export-wav"]');
+          if (again) again.focus();
+        } }, 'Cancel')) :
+      h('button', { type: 'button', class: 'btn', 'data-test': 'export-wav', onclick: startWav }, 'Save audio file (.wav)');
     el.appendChild(h('div', { class: 'stack' },
       h('button', { type: 'button', class: 'btn btn-primary', 'data-test': 'studio-save', onclick: function () { app.saveToShelf(); renderSave(); renderChecklist(); app.renderRoomNav('studio', shell.nav); } }, saved ? 'Save again' : 'Save to my Song Shelf'),
       wavBtn,
       h('button', { type: 'button', class: 'btn', 'data-test': 'export-json', onclick: function () {
         app.flushSave(true);
-        UI.downloadText(S.safeFileStem(s.title) + ' backup.json', S.exportSongs([song()]));
+        UI.downloadText(S.safeFileStem(song().title) + ' backup.json', S.exportSongs([song()]));
         if (!SWH.NO_DOWNLOADS) UI.toast('Backup file created. You can import it from the Song Shelf.');
       } }, SWH.NO_DOWNLOADS ? 'Copy backup (.json)' : 'Download backup (.json)'),
       h('button', { type: 'button', class: 'btn', 'data-test': 'export-txt', onclick: function () {
-        UI.downloadText(S.safeFileStem(s.title) + ' lyric sheet.txt', S.songToText(song()), 'text/plain');
+        UI.downloadText(S.safeFileStem(song().title) + ' lyric sheet.txt', S.songToText(song()), 'text/plain');
       } }, SWH.NO_DOWNLOADS ? 'Show lyric sheet (.txt)' : 'Download lyric sheet (.txt)'),
       h('button', { type: 'button', class: 'btn', 'data-test': 'copy-txt', onclick: function () {
         UI.copyText(S.songToText(song())).then(function (ok) { UI.toast(ok ? 'Lyric sheet copied.' : 'Copy did not work here. Try the lyric sheet button.'); });
       } }, 'Copy lyric sheet'),
       h('button', { type: 'button', class: 'btn btn-ghost', 'data-test': 'studio-new', onclick: function () { app.promptNewSong(); } }, 'Start a new song')));
+  }
+
+  function wavLabel(job) { return 'Making your audio file…' + (job.pct ? ' ' + job.pct + '%' : ''); }
+  function startWav() {
+    var s0 = song(), job = wavJob = { cancelled: false, pct: 0, id: s0.id, title: s0.title };
+    renderSave();
+    var cancelBtn = refs.save.querySelector('[data-test="export-wav-cancel"]');
+    if (cancelBtn) cancelBtn.focus();
+    A.renderWav(M.renderSong(s0), { tempo: s0.tempo, isCancelled: function () { return job.cancelled; }, onProgress: function (f) {
+      job.pct = Math.round(f * 100);
+      var btn = wavJob === job && refs && refs.save.querySelector('[data-test="export-wav"]');
+      if (btn && document.body.contains(btn)) btn.textContent = wavLabel(job);
+    } }).then(function (blob) {
+      if (job.cancelled) return;
+      var cur = app.song, name = cur && cur.id === job.id ? cur.title : job.title;
+      UI.downloadBlob(S.safeFileStem(name) + '.wav', blob);
+      UI.toast('Audio file ready: ' + Math.round(blob.size / 1024) + ' KB.', 'good');
+    }, function (err) {
+      if (job.cancelled || (err && err.cancelled)) return; // the Cancel button already said so
+      UI.toast('This browser could not make an audio file.', 'warn');
+    }).then(function () {
+      if (wavJob !== job) return;
+      wavJob = null;
+      if (refs && document.body.contains(refs.save)) renderSave();
+    });
   }
 
   function renderChecklist() {
@@ -6353,8 +6682,11 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
 (function () {
   'use strict';
   var SWH = window.SWH, M = SWH.Music, S = SWH.Store, A = SWH.Audio, UI = SWH.UI, h = UI.h;
-  var VERSION = '1.0.0';
-  var UNDO_PART = { melody: 'melody', chords: 'chords', structure: 'arrangement' };
+  var VERSION = '1.0.3';
+  var UNDO_PART = { lyrics: 'lyrics', melody: 'melody', chords: 'chords', structure: 'arrangement' };
+  // Song fields each undo part restores. Lyric undo also restores scrap paper, so a line moved to scraps comes back once.
+  var UNDO_FIELDS = { lyrics: ['lyrics', 'scraps'] };
+  function undoFields(part) { return UNDO_FIELDS[part] || [part]; }
 
   var ROOMS = [
     { id: 'lyrics', name: 'Lyric Workshop', place: "Quill's Library", char: 'quill', where: 'upstairs on the left',
@@ -6398,6 +6730,7 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
 
       var self = this;
       window.addEventListener('hashchange', function () { self.route(); });
+      document.addEventListener('keydown', function (e) { self.spaceKey(e); });
       document.addEventListener('visibilitychange', function () { if (document.hidden) { self.flushSave(); A.stop(); } });
       window.addEventListener('pagehide', function () { self.flushSave(); });
       // Closing or reloading would lose work that exists only in this tab: let the browser ask first.
@@ -6479,6 +6812,22 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
       });
     },
 
+    /* Space in a room plays the room's main Play button, or stops what is playing. It only acts when focus
+       is not on something that uses Space itself (a field, button, link, grid or other control) and no
+       dialog is open. */
+    spaceKey: function (e) {
+      if (e.key !== ' ' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented || this.view !== 'room') return;
+      var t = e.target;
+      if (t && t.closest && t.closest('input, textarea, select, button, a, label, summary, [contenteditable], [role="button"], [role="tab"], [role="radio"], [role="checkbox"], [role="slider"], [role="grid"], [role="gridcell"], [role="listbox"], [role="option"], [role="menuitem"], [role="switch"], .roll')) return;
+      if (document.querySelector('[aria-modal="true"]')) return;
+      if (A.isPlaying()) { e.preventDefault(); A.stop(); return; }
+      var main = document.getElementById('main');
+      var btn = main && ['studio-play', 'play-arrangement', 'play-both', 'play-melody'].map(function (id) {
+        return main.querySelector('[data-test="' + id + '"]');
+      }).filter(function (b) { return b && !b.disabled; })[0];
+      if (btn) { e.preventDefault(); btn.click(); }
+    },
+
     /* ---------------- Routing ---------------- */
     /* Addresses are plain names (#house, #shelf, #lyrics ...) so they work
        everywhere, including hosts that only pass simple #names. The older
@@ -6522,9 +6871,14 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
       else if (view === 'room') {
         var mod = SWH.Rooms[room];
         this.roomModule = mod;
-        var talk = this.crossTalk(room);
-        mod.mount(main, this);
-        if (talk && this.currentGuide) this.currentGuide.say(talk.msg, talk.actions);
+        try {
+          var talk = this.crossTalk(room);
+          mod.mount(main, this);
+          if (talk && this.currentGuide) this.currentGuide.say(talk.msg, talk.actions);
+        } catch (err) {
+          console.error(err);
+          this.roomSnag(main, mod, room);
+        }
       }
       this.updateTopbar();
       window.scrollTo(0, 0);
@@ -6532,6 +6886,20 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
       // leave focus alone when the mount opened a dialog (a Concert opens the sing-along stage)
       if (heading && view !== 'title' && !document.querySelector('[aria-modal="true"]')) { heading.setAttribute('tabindex', '-1'); try { heading.focus({ preventScroll: true }); } catch (e) { heading.focus(); } }
       document.title = (view === 'room' ? this.roomInfo(room).name + ' · ' : view === 'shelf' ? 'Song Shelf · ' : '') + 'Songwriting House';
+    },
+    /* A room failed to open: never leave a half-built screen. The song is saved first. */
+    roomSnag: function (main, mod, room) {
+      var self = this, info = this.roomInfo(room);
+      if (mod && mod.unmount) { try { mod.unmount(); } catch (e) { /* ignore */ } }
+      this.roomModule = null;
+      this.currentGuide = null;
+      this.flushSave();
+      UI.clear(main);
+      main.appendChild(h('section', { class: 'panel room-snag', 'data-test': 'room-snag' },
+        h('h1', null, 'This room hit a snag'),
+        h('p', null, 'Something went wrong while opening the ' + (info ? info.name : 'room') + '. Your song is safe.'),
+        h('div', { class: 'stack' },
+          h('button', { type: 'button', class: 'btn btn-primary', 'data-test': 'snag-house', onclick: function () { self.go('house'); } }, 'Back to the house'))));
     },
     refreshView: function () {
       if (this.view === 'room') this.mount('room', this.room);
@@ -6567,8 +6935,9 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
     },
     /*
      * Undo is per room and restores only that room's part of the song
-     * (melody, chords or arrangement). Lyrics, title, key, sounds and
-     * other rooms' work are never rolled back by an undo.
+     * (lyric lines with scrap paper, melody, chords or arrangement). Title, key,
+     * topic, sounds and other rooms' work are never rolled back by an undo.
+     * History lives in memory only; it is never saved.
      */
     undoPart: function () { return UNDO_PART[this.room] || null; },
     hist: function (part) { return this.history[part] || (this.history[part] = { undo: [], redo: [] }); },
@@ -6577,18 +6946,20 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
       part = part || this.undoPart();
       if (!part || !this.song) return;
       var hs = this.hist(part);
-      hs.undo.push({ label: label, part: part, json: JSON.stringify(this.song[part]) });
+      hs.undo.push({ label: label, part: part, json: this.snapPart(part) });
       if (hs.undo.length > 40) hs.undo.shift();
       hs.redo = [];
     },
     canUndo: function () { var p = this.undoPart(); return !!p && this.hist(p).undo.length > 0; },
     canRedo: function () { var p = this.undoPart(); return !!p && this.hist(p).redo.length > 0; },
     undoLabel: function () { var p = this.undoPart(), u = p ? this.hist(p).undo : []; return u.length ? u[u.length - 1].label : ''; },
+    snapPart: function (part) { var s = this.song; return JSON.stringify(undoFields(part).map(function (f) { return s[f]; })); },
     applyPart: function (entry) {
-      var temp = JSON.parse(JSON.stringify(this.song));
-      temp[entry.part] = JSON.parse(entry.json);
+      var temp = JSON.parse(JSON.stringify(this.song)), vals = JSON.parse(entry.json), self = this;
+      var fields = undoFields(entry.part);
+      fields.forEach(function (f, i) { temp[f] = vals[i]; });
       var fixed = S.normalizeSong(temp);
-      this.song[entry.part] = fixed[entry.part];
+      fields.forEach(function (f) { self.song[f] = fixed[f]; });
       this.song.updatedAt = Date.now();
       S.advanceReached(this.song);
       this.scheduleSave();
@@ -6599,7 +6970,7 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
       if (!p) return;
       var hs = this.hist(p), entry = hs.undo.pop();
       if (!entry) return;
-      hs.redo.push({ label: entry.label, part: p, json: JSON.stringify(this.song[p]) });
+      hs.redo.push({ label: entry.label, part: p, json: this.snapPart(p) });
       this.applyPart(entry);
       UI.toast('Undid: ' + entry.label);
     },
@@ -6608,7 +6979,7 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
       if (!p) return;
       var hs = this.hist(p), entry = hs.redo.pop();
       if (!entry) return;
-      hs.undo.push({ label: entry.label, part: p, json: JSON.stringify(this.song[p]) });
+      hs.undo.push({ label: entry.label, part: p, json: this.snapPart(p) });
       this.applyPart(entry);
       UI.toast('Redid: ' + entry.label);
     },
@@ -6664,21 +7035,23 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
       return ok;
     },
     saveProfile: function () { this.lib.saveProfile(this.profile); },
+    /* In a tab where the browser keeps nothing (private browsing, storage blocked), the song goes on
+       this tab's shelf: it still counts as saved so the tour can finish, and the toast says where it is. */
     saveToShelf: function () {
       var before = this.song.flags.saved, temporary = this.lib.temporary();
-      if (!temporary) this.song.flags.saved = true;
+      this.song.flags.saved = true;
       this.song.updatedAt = Date.now();
       var ok = this.flushSave(true);
       if (!ok) this.song.flags.saved = before;
-      if (ok && !temporary) {
+      if (ok) {
         S.advanceReached(this.song);
         this.checkStamps();
         this.updateTopbar();
         this.checkTutorial();
-        UI.toast('Saved "' + this.song.title + '" to your Song Shelf on this device.', 'good');
-      } else if (temporary) UI.toast('This song is in this tab only. Download a backup to keep a copy.', 'warn');
-      else if (this.lib.lastSaveError !== 'deleted') UI.toast('This browser would not save. Use "Download backup" to keep a copy.', 'warn');
-      return ok && !temporary;
+        if (temporary) UI.toast('This song is in this tab only. Download a backup to keep a copy.', 'warn');
+        else UI.toast('Saved "' + this.song.title + '" to your Song Shelf on this device.', 'good');
+      } else if (this.lib.lastSaveError !== 'deleted') UI.toast('This browser would not save. Use "Download backup" to keep a copy.', 'warn');
+      return ok;
     },
 
     checkStamps: function () {
@@ -6709,20 +7082,31 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
       this.flushSave(true);
       var self = this;
       // Check after this moment, so a song that is just starting is seen as playing.
+      // If the device's audio clock stops moving (some web views, a stalled tab), don't wait forever:
+      // after 5 seconds with no progress, or with sound paused, show the celebration anyway.
+      // It also waits while a dialog is open (the sing-along stage, a question), so it never opens on top of one.
+      var lastBeat = null, stuckSince = 0, title = this.song.title;
       setTimeout(function waitForQuiet() {
-        if (A.isPlaying()) { setTimeout(waitForQuiet, 400); return; }
-        self.celebrate();
+        if (document.querySelector('[aria-modal="true"]')) { stuckSince = 0; setTimeout(waitForQuiet, 400); return; }
+        if (A.isPlaying()) {
+          var beat = A.currentBeat(), now = Date.now();
+          if (A.state() !== 'running' || beat === lastBeat) { if (!stuckSince) stuckSince = now; }
+          else stuckSince = 0;
+          lastBeat = beat;
+          if (!stuckSince || now - stuckSince < 5000) { setTimeout(waitForQuiet, 400); return; }
+        }
+        self.celebrate(title);
       }, 300);
       if (this.currentGuide) this.currentGuide.say('Your first song is saved and complete. Listen all the way through, then something new opens up.');
     },
 
-    celebrate: function () {
+    celebrate: function (title) {
       var self = this;
       UI.confetti();
       UI.modal({
         title: 'You wrote a song!', character: 'echo', className: 'modal--celebrate',
         body: [
-          h('p', null, '"' + this.song.title + '" is on your Song Shelf, with your words, your melody, your chords and your arrangement.'),
+          h('p', null, '"' + (title || this.song.title) + '" is on your Song Shelf, with your words, your melody, your chords and your arrangement.'),
           h('p', null, h('strong', null, 'Free Write is unlocked. '), 'From now on you can start songs that open every room at once, in any order. The guided tour is always there too.')
         ],
         actions: [
@@ -6779,8 +7163,13 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
       this.resetHistory();
       this.profile.songsStarted++;
       this.profile.currentSongId = s.id;
-      this.dirty = true;
-      this.flushSave(true);
+      // A plain blank song waits in memory until its first change, so pressing New song and leaving
+      // does not leave empty "Untitled Song" records on the shelf. Its first change saves it as usual.
+      // Songs with a starting idea (a spark) and any storage trouble keep the old save-at-once path.
+      var lib = this.lib, wait = !extra && lib.available() && !lib.temporary() && !lib.health().blocked;
+      this.dirty = !wait;
+      if (wait) { clearTimeout(this.saveTimer); this.setSaveStatus('saved'); }
+      else this.flushSave(true);
       this.checkStamps();
       UI.toast((s.mode === 'free' ? 'New Free Write song started.' : 'New song started.') + ' Your other songs are safe on the shelf.');
       return s;
@@ -7014,7 +7403,8 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
         home: h('button', { type: 'button', class: 'tb-btn tb-home', onclick: function () { self.go('house'); }, 'aria-label': 'Go to the house map' }, UI.icon('home'), h('span', { class: 'tb-label' }, 'House')),
         title: h('span', { class: 'tb-title' }),
         dots: h('span', { class: 'tb-dots' }),
-        save: h('span', { class: 'tb-save', role: 'status', 'aria-live': 'polite' }),
+        // Not a live region: it changes on every keystroke. Save problems are announced by toasts instead.
+        save: h('span', { class: 'tb-save' }),
         shelf: h('button', { type: 'button', class: 'tb-btn tb-shelf', onclick: function () { self.go('shelf'); }, 'data-test': 'tb-shelf' }, UI.icon('shelf'), h('span', { class: 'tb-label' }, 'My Songs')),
         opts: h('button', { type: 'button', class: 'tb-btn tb-opts', onclick: function () { self.showOptions(); }, 'aria-label': 'Options and help', 'data-test': 'tb-options' }, UI.icon('gear'), h('span', { class: 'tb-label' }, 'Options'))
       };
@@ -7023,6 +7413,31 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
       bar.appendChild(this.tb.save);
       bar.appendChild(this.tb.shelf);
       bar.appendChild(this.tb.opts);
+      // Stays in view while saving fails, until a save works again or a backup is downloaded.
+      // Not a live region: the warning toast already announces the problem once.
+      this.tb.banner = h('div', { class: 'save-banner', 'data-test': 'save-banner', hidden: true });
+      bar.appendChild(this.tb.banner);
+    },
+    updateSaveBanner: function (state) {
+      var el = this.tb && this.tb.banner, self = this;
+      if (!el || state === 'saving') return; // keep it steady while typing; the next result decides
+      // A backup hides it only until the song changes again.
+      var backedUp = this.song && this.bannerBackupAt && this.song.updatedAt <= this.bannerBackupAt;
+      var show = (state === 'error' || state === 'deleted') && !!this.song && !backedUp;
+      if (state !== 'error' && state !== 'deleted') this.bannerBackupAt = 0;
+      if (!show) { el.hidden = true; UI.clear(el); el.removeAttribute('data-state'); return; }
+      if (!el.hidden && el.getAttribute('data-state') === state) return;
+      UI.clear(el);
+      el.setAttribute('data-state', state);
+      el.appendChild(h('p', null, h('strong', null, state === 'deleted' ? 'This song was deleted in another tab. ' : 'Your latest changes could not be saved on this device. '),
+        'Download a backup to keep them.'));
+      el.appendChild(h('button', { type: 'button', class: 'btn btn-small', 'data-test': 'banner-backup', onclick: function () {
+        if (!self.song) return;
+        UI.downloadText(S.safeFileStem(self.song.title) + ' backup.json', S.exportSongs([self.song]));
+        self.bannerBackupAt = self.song.updatedAt;
+        self.updateSaveBanner(state);
+      } }, SWH.NO_DOWNLOADS ? 'Copy backup' : 'Download backup'));
+      el.hidden = false;
     },
     updateTopbar: function () {
       var bar = document.getElementById('topbar');
@@ -7050,6 +7465,7 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
       this.tb.save.className = 'tb-save tb-save--' + state;
       this.tb.save.textContent = state === 'saving' ? 'Saving…' : state === 'saved' ? 'Saved' :
         state === 'temporary' ? 'In this tab only' : state === 'deleted' ? 'Deleted in another tab' : 'Not saved';
+      this.updateSaveBanner(state);
     },
 
     /* ---------------- Title screen & welcome ---------------- */
@@ -7064,7 +7480,8 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
           hasSong ? h('button', { type: 'button', class: 'btn btn-primary btn-big', 'data-test': 'continue', onclick: function () { self.enter(); } }, 'Continue "' + this.song.title + '"') :
             h('button', { type: 'button', class: 'btn btn-primary btn-big', 'data-test': 'step-inside', onclick: function () { self.enter(); } }, 'Step inside'),
           (hasSong || this.lib.futureList().length) ? h('button', { type: 'button', class: 'btn', onclick: function () { self.go('shelf'); } }, 'My Songs (' + (this.lib.count() + this.lib.futureList().length) + ')') : null),
-        h('p', { class: 'title-hint' }, 'Turn your sound on. On iPhone, also check the silent switch and volume.'),
+        h('p', { class: 'title-hint' }, 'Turn your sound on. On iPhone, also check the silent switch and volume. ',
+          h('button', { type: 'button', class: 'btn btn-small btn-play', 'data-test': 'test-sound', onclick: function () { A.previewChord('C', 'piano', 'C'); } }, UI.icon('play'), ' Test sound')),
         h('p', { class: 'title-version' }, 'Version ' + VERSION + ' · Songs are saved in this browser, on this device.'));
       var art = h('div', { class: 'title-art' });
       art.innerHTML = SWH.House.svg(this.song, this.profile, this.lib.count());
@@ -7157,6 +7574,7 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
             h('li', null, 'Songs save automatically on this device. Use Download backup in the Studio to keep a copy somewhere else.'),
             h('li', null, 'No sound? Turn the volume up, check the silent switch on iPhone, and tap a play button once.'),
             h('li', null, 'Talk to any character (tap their picture) for tips.'),
+            h('li', null, 'Keyboard: in a room, Space plays or stops the song when you are not typing or on a button.'),
             h('li', null, 'Keyboard: the melody grid is one stop. Arrow keys move around it and Enter adds a note. On a selected note, arrows move it, plus and minus change its length, Delete removes it and Escape goes back to the grid.'))
         ]
       });
@@ -7380,6 +7798,8 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
       fileInput.addEventListener('change', function () {
         var f = fileInput.files && fileInput.files[0];
         if (!f) return;
+        // A real backup is small; a big wrong file could freeze a phone tab while it is read.
+        if (f.size > 2 * 1024 * 1024) { UI.toast('That file is too big to be a Songwriting House backup.', 'warn'); fileInput.value = ''; return; }
         var reader = new FileReader();
         reader.onload = function () { self.importBackup(String(reader.result)); fileInput.value = ''; };
         reader.readAsText(f);
@@ -7507,13 +7927,15 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
       var res = S.importText(text);
       if (!res.songs.length) { UI.toast(res.errors[0] || 'Nothing to import.', 'warn'); return 0; }
       var self = this;
-      var written = 0;
+      var written = 0, same = 0;
       res.songs.forEach(function (s) {
-        if (self.lib.importSong(s)) written++;
+        var r = self.lib.importSong(s);
+        if (r === 'same') same++; else if (r) written++;
       });
-      var failed = res.songs.length - written;
-      UI.toast('Imported ' + written + (written === 1 ? ' song' : ' songs') +
-        (this.lib.temporary() ? ' into this tab only.' : '.') +
+      var failed = res.songs.length - written - same;
+      UI.toast((written || !same ? 'Imported ' + written + (written === 1 ? ' song' : ' songs') +
+        (this.lib.temporary() ? ' into this tab only.' : '.') : '') +
+        (same ? (written ? ' ' : '') + (same === 1 ? '1 song was' : same + ' songs were') + ' already on your shelf, so ' + (same === 1 ? 'it was' : 'they were') + ' skipped.' : '') +
         (failed ? ' ' + failed + ' could not be saved.' : '') +
         (res.errors.length ? ' ' + res.errors.length + ' could not be read.' : '') +
         (res.shortened.length ? ' Some words in "' + res.shortened[0] + '"' + (res.shortened.length > 1 ? ' and ' + (res.shortened.length - 1) + ' more' : '') + ' did not fit and were left out. Keep the backup file.' : ''),

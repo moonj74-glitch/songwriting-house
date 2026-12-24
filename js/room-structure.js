@@ -30,7 +30,9 @@
     app = a;
     state.sel = null; state.playing = false; state.playIdx = -1;
     guide = UI.guide('timber', { tips: TIPS });
-    guide.say("Howdy, I'm Timber. These blocks are your song's sections. I set up a common order to start: verse, chorus, verse, chorus. Play it, then rebuild it however you like.");
+    var isDefault = song().arrangement.join(',') === 'verse1,chorus,verse2,chorus';
+    guide.say(isDefault ? "Howdy, I'm Timber. These blocks are your song's sections. I set up a common order to start: verse, chorus, verse, chorus. Play it, then rebuild it however you like." :
+      "Howdy, I'm Timber. Here are your song's sections in order. Play it, then change anything you like.");
     shell = app.roomShell('structure', guide);
     refs = {};
     var main = h('div', { class: 'room-main' });
@@ -59,8 +61,13 @@
     app.refreshProps(shell, 'structure');
   }
 
+  /* Building a valid order here counts as the room's work, the same as pressing Play or Next,
+     so leaving through the House button does not keep the Studio locked. */
   function setArrangement(arr, label) {
-    app.commit(function (s) { s.arrangement = arr.slice(0, M.MAX_BLOCKS); }, { undo: label });
+    app.commit(function (s) {
+      s.arrangement = arr.slice(0, M.MAX_BLOCKS);
+      if (app.structureValid()) s.flags.structureOK = true;
+    }, { undo: label });
   }
 
   /* ---------------- Timeline ---------------- */

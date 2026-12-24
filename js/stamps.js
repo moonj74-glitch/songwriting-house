@@ -103,7 +103,11 @@
       test: function (s) { return s.stats.tempos.length >= 2; } },
     { id: 'newkey', room: 'studio', name: 'New Key', hint: 'Play your song in a different key.',
       msg: 'Same song, new key. Everything moved together.',
-      test: function (s) { return s.stats.keys.some(function (k) { return k !== 'C'; }); } },
+      test: function (s) {
+        // Compare with the key the song started in; older songs without one fall back to the first key played, then C.
+        var start = s.stats.startKey || s.stats.keys[0] || 'C';
+        return s.stats.keys.some(function (k) { return k !== start; });
+      } },
     { id: 'mixer', room: 'studio', name: 'Sound Engineer', hint: 'Change the volume of one part on the mixer.',
       msg: 'Balancing the parts changes what stands out.',
       test: function (s) { return s.stats.mixed; } },

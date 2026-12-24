@@ -7,9 +7,14 @@
   var POTS = [{ key: 'verse', label: 'Verse chords', type: 'verse1' }, { key: 'chorus', label: 'Chorus chords', type: 'chorus' },
     { key: 'bridge', label: 'Bridge chords', type: 'bridge', optional: true }];
   var POT_NAMES = { verse: 'Verse', chorus: 'Chorus', bridge: 'Bridge' };
+  /* Tips that name chords are built for the song's key each time the room opens. */
+  function tips(key) {
+    return [
+      'Every chord in the pantry fits your song\'s key (' + M.keyLabel(key) + '), except the spice jars. Those are borrowed from outside it, so use them for a surprise.',
+      'Try ending a progression on ' + M.chordDisplay('G', key) + ' and then on ' + M.chordDisplay('C', key) + '. One feels like a question, the other like an answer.'
+    ].concat(TIPS);
+  }
   var TIPS = [
-    'Every chord in the pantry fits the key of C, so nothing is off limits.',
-    'Try ending a progression on G and then on C. One feels like a question, the other like an answer.',
     'Minor chords are not sad by rule. They just add shade. How it feels is up to your ears.',
     'Giving the chorus different chords from the verse makes it stand out when it arrives.',
     'The spice jars step outside the key. Use them for a surprise.',
@@ -27,7 +32,7 @@
     var s = song();
     var firstEmpty = findEmpty();
     state.sel = firstEmpty || { key: 'verse', i: 0 };
-    guide = UI.guide('bramble', { tips: TIPS });
+    guide = UI.guide('bramble', { tips: tips(s.key) });
     guide.say(firstEmpty && !s.chords.verse.some(Boolean) ? "Welcome to the kitchen! I'm Bramble. Chords are the flavor under your melody. Tap a jar to taste it. If a slot is selected, the chord goes in." :
       'Back for seconds? Pick a slot, then tap a jar to swap the flavor.');
     shell = app.roomShell('chords', guide);
@@ -235,7 +240,8 @@
         h('p', { class: 'small' }, r.note),
         h('div', { class: 'row' },
           h('button', { type: 'button', class: 'btn btn-small', 'data-test': 'recipe-' + r.id + '-verse', onclick: function () { loadRecipe(r, 'verse'); } }, 'Use for verse'),
-          h('button', { type: 'button', class: 'btn btn-small', 'data-test': 'recipe-' + r.id + '-chorus', onclick: function () { loadRecipe(r, 'chorus'); } }, 'Use for chorus'))));
+          h('button', { type: 'button', class: 'btn btn-small', 'data-test': 'recipe-' + r.id + '-chorus', onclick: function () { loadRecipe(r, 'chorus'); } }, 'Use for chorus'),
+          h('button', { type: 'button', class: 'btn btn-small', 'data-test': 'recipe-' + r.id + '-bridge', onclick: function () { loadRecipe(r, 'bridge'); } }, 'Use for bridge'))));
     });
   }
 
