@@ -7,6 +7,11 @@ No server, account, paid service or build step is required. Everything runs in t
 browser: music is synthesized with the Web Audio API and songs are saved in the
 browser's local storage on that device.
 
+
+## 1.0.3 (test version, not published)
+
+The December 14 repairs of the public copy (its 1.0.1 and 1.0.2: undo in the Lyric Workshop, a save-failure banner, clearer dialogs, better rhymes and syllable counts, import without duplicates) are now in this source, together with the later save repairs. Where the two differed, the later save repairs stay: a copy or remix that storage refuses is kept in the tab and says so. Importing a backup never counts a song as already there while an edit of it is still waiting to be stored. The one-file build now reads the version-stamped file names.
+
 ## Play
 
 - **Easiest:** open `dist/songwriting-house.html` (the whole game in one file).

@@ -47,3 +47,7 @@ jobs:
         env:
           NODE_OPTIONS: --require ./.github/use-installed-chrome.cjs
         run: node tests/drafts.e2e.js
+      - name: Browser tests - December 14 repairs with the later save repairs
+        env:
+          NODE_OPTIONS: --require ./.github/use-installed-chrome.cjs
+        run: node tests/december14.e2e.js
