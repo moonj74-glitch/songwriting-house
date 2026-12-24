@@ -75,6 +75,16 @@ let bad = 0, n = 0;
       await page.evaluate((t) => { window.__full = false; SWH.App.importBackup(t); }, text); await page.evaluate(() => { SWH.App.lib.retryUnsaved(); SWH.App.flushSave(); });
       const all = Object.values(await songs(page)); assert.ok(all.some((s) => s.lyrics.verse1[0] === 'only in this tab')); assert.ok(all.some((s) => /imported/.test(s.title)));
     });
+    await check('messages: a press is answered at once, an unread warning comes back, a stamp waits its turn', async ({ page }) => {
+      const shown = () => page.evaluate(() => { const t = document.querySelector('.toast.show .toast-msg'); return t ? t.textContent : ''; });
+      const say = (msg, kind, press) => page.evaluate(([m, k, p]) => { if (p) document.body.dispatchEvent(new MouseEvent('click', { bubbles: true })); (window.SWH.UI).toast(m, k); }, [msg, kind, press]);
+      await page.waitForTimeout(1600); await page.evaluate(() => { document.querySelectorAll('.toast-close').forEach((b) => b.click()); }); await page.waitForTimeout(1600);
+      await say('an older warning', 'warn'); await page.waitForTimeout(300);
+      await say('a stamp', 'stamp', true); assert.equal(await shown(), 'an older warning');
+      await say('Deleted', '', true); assert.equal(await shown(), 'Deleted');
+      await page.waitForFunction(() => /an older warning/.test((document.querySelector('.toast.show') || {}).textContent || ''), null, { timeout: 6000 });
+      await page.waitForTimeout(1600); await say('another warning', 'warn'); assert.equal(await shown(), 'an older warning', 'with no press, messages take turns');
+    });
     await check('Tab stays in the top dialog, one Escape closes it, and focus goes back to the button', async ({ page }) => {
       await page.focus('[data-test="tb-options"]'); await page.keyboard.press('Enter'); await page.waitForSelector('[aria-modal="true"]');
       for (let i = 0; i < 25; i++) { await page.keyboard.press('Tab'); assert.ok(await page.evaluate(() => document.querySelector('[aria-modal="true"]').contains(document.activeElement)), 'focus left the dialog'); }

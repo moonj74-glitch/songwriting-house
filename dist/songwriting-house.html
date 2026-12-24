@@ -3724,6 +3724,13 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
      Routine messages may replace a routine one; warnings and stamps wait their turn,
      stay longer, can be closed, and pause while hovered or focused. Errors stay until closed. */
   var toastTimer = null, toastCur = null, toastQueue = [], toastBound = false;
+  /* What the player just pressed is answered at once (1.0.3): "Deleted" must not wait six seconds behind an older warning.
+     The message it interrupts comes back afterwards if there was no time to read it, or if it is an error. Stamps always wait. */
+  var pressedAt = -1e9, PRESS_MS = 1500, READ_MS = 2000;
+  ['click', 'change', 'keydown'].forEach(function (type) {
+    document.addEventListener(type, function (e) { if (type !== 'keydown' || /^(Enter| |Escape|Delete)$/.test(e.key)) pressedAt = Date.now(); }, true);
+  });
+  function answersPress(kind) { return kind !== 'stamp' && !!toastCur && toastCur.at < pressedAt && Date.now() - pressedAt < PRESS_MS; }
   var TOAST_MS = { warn: 6000, stamp: 5000 };
   function toastSticky(kind) { return kind === 'warn' || kind === 'stamp' || kind === 'error'; }
   function toastHide() {
@@ -3749,7 +3756,7 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
       el.addEventListener('mouseleave', toastArm);
       el.addEventListener('focusout', toastArm);
     }
-    toastCur = { msg: msg, kind: kind || '' };
+    toastCur = { msg: msg, kind: kind || '', at: Date.now() };
     clear(el);
     el.appendChild(h('span', { class: 'toast-msg' }, msg));
     if (toastSticky(kind)) el.appendChild(h('button', { type: 'button', class: 'toast-close', 'aria-label': 'Close message', onclick: toastHide }, '×'));
@@ -3761,6 +3768,11 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
     kind = kind || '';
     if (toastCur && toastCur.msg === msg && toastCur.kind === kind) { toastArm(); return; }
     if (toastQueue.some(function (t) { return t.msg === msg && t.kind === kind; })) return;
+    if (toastCur && toastSticky(toastCur.kind) && answersPress(kind)) {
+      if (toastCur.kind === 'error' || Date.now() - toastCur.at < READ_MS) toastQueue.unshift({ msg: toastCur.msg, kind: toastCur.kind });
+      toastShow(msg, kind);
+      return;
+    }
     if (!toastCur || !toastSticky(toastCur.kind)) {
       // Nothing important on screen: show now. A routine message waits if a warning is queued ahead of it.
       if (!toastSticky(kind) && toastQueue.length) { toastQueue.push({ msg: msg, kind: kind }); return; }
