@@ -348,7 +348,10 @@ async function reviewRegressionsRun(base) {
   await p.waitForSelector('.roll');
   await p.click('[data-test="play-melody"]');
   await p.waitForSelector('.roll [data-col].playing', { state: 'attached', timeout: 15000 });
+  await p.locator('.cell[data-step="4"][data-deg="6"]').scrollIntoViewIfNeeded();   // with other letters the grid can reach below the window
   const c1 = await p.locator('.cell[data-step="4"][data-deg="6"]').boundingBox();
+  const hit = await p.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y); return e ? e.tagName + '.' + e.className + ' step ' + e.getAttribute('data-step') + ' row ' + e.getAttribute('data-deg') : 'nothing'; }, [c1.x + 5, c1.y + 5]);
+  assert.match(hit, /cell.* step 4 row 6$/, 'the square to press is free: ' + hit);
   await p.mouse.move(c1.x + 5, c1.y + 5);
   await p.mouse.down();
   const pressedIn = await p.evaluate(() => document.querySelector('.bar-tab.on').getAttribute('data-bar'));
