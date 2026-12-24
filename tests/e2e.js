@@ -343,15 +343,17 @@ async function reviewRegressionsRun(base) {
   pass('Regression: undo only rolls back its own room', 'lyric, key and title kept after undoing a note');
 
   // 3. Drawing during playback stays in the bar where it began
-  await p.evaluate(() => SWH.App.commit((s) => { s.melody.verse = [[{ s: 0, l: 1, p: 1 }, { s: 1, l: 1, p: 2 }], [{ s: 0, l: 8, p: 9 }], [], []]; s.tempo = 140; }));
+  await p.evaluate(() => SWH.App.commit((s) => { s.melody.verse = [[{ s: 0, l: 1, p: 1 }, { s: 1, l: 1, p: 2 }], [{ s: 0, l: 8, p: 9 }], [], []]; s.tempo = 60; }));   // slow enough that a busy test machine still presses inside bar 1
   await p.evaluate(() => SWH.App.refreshView());
   await p.waitForSelector('.roll');
   await p.click('[data-test="play-melody"]');
-  await p.waitForTimeout(150);
+  await p.waitForSelector('.roll [data-col].playing', { state: 'attached', timeout: 15000 });
   const c1 = await p.locator('.cell[data-step="4"][data-deg="6"]').boundingBox();
   await p.mouse.move(c1.x + 5, c1.y + 5);
   await p.mouse.down();
-  await p.waitForTimeout(2300);
+  const pressedIn = await p.evaluate(() => document.querySelector('.bar-tab.on').getAttribute('data-bar'));
+  assert.equal(pressedIn, '0', 'the press landed while bar 1 was showing');
+  await p.waitForFunction(() => !document.querySelector('.roll [data-col].playing'), null, { timeout: 15000 });   // the playhead has left bar 1
   const c2 = await p.locator('.cell[data-step="6"][data-deg="6"]').boundingBox();
   await p.mouse.move(c2.x + 5, c2.y + 5, { steps: 4 });
   await p.mouse.up();
@@ -454,6 +456,8 @@ async function reviewRegressionsRun(base) {
     await r.click('[data-test="speak"]');
     await r.waitForFunction(() => window.__sp.includes('end') || window.__sp.some((x) => x.startsWith('error')), null, { timeout: 15000 });
     const sp = await r.evaluate(() => window.__sp);
+    // GitHub's Windows machines list a voice but have no sound system, so the voice itself fails there: that is not the game
+    if (sp.includes('error:synthesis-failed') && process.env.GITHUB_ACTIONS) { assert.equal(sp[0], 'made:Sun on the water. Stay a while'); pass('Read it aloud (asked for the right words; this machine cannot speak)'); await browser.close(); return; }
     assert.deepEqual(sp, ['made:Sun on the water. Stay a while', 'start', 'end'], 'the verse is read aloud to the end');
     assert.equal(await r.evaluate(() => SWH.App.song.stats.spoken), true);
     assert.deepEqual(errors, []);
