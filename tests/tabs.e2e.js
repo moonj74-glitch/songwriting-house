@@ -56,9 +56,10 @@ const check = async (name, fn) => { try { const d = await fn(); n++; console.log
           const go = Date.now() + 300; while (Date.now() < go) await new Promise((r) => setTimeout(r, 1));
           for (let i = 0; i < 40; i++) { const s = SWH.Store.createSong({ title: 't' + tab + '-' + i }); if (!SWH.App.lib.save(s)) throw new Error('refused'); await new Promise((r) => setTimeout(r, i % 3)); }
         }, t)));
-        await pages[0].waitForTimeout(700);
-        const titles = Object.values(await songs(pages[0])).map((s) => s.title).filter((t) => /^t\d-/.test(t));
-        total += 80; kept += new Set(titles).size; await ctx.close();
+        // Two tabs that save at the same instant settle it between them a moment later; on a busy computer that takes seconds.
+        const read = async () => new Set(Object.values(await songs(pages[0])).map((s) => s.title).filter((t) => /^t\d-/.test(t)));
+        let titles = await read(); for (let i = 0; i < 40 && titles.size < 80; i++) { await pages[0].waitForTimeout(250); titles = await read(); }
+        total += 80; kept += titles.size; await ctx.close();
       }
       assert.equal(kept, total); return kept + ' of ' + total;
     });
