@@ -43,7 +43,8 @@ const check = async (name, fn) => { try { const d = await fn(); n++; console.log
   const write = async (p, text) => { await p.evaluate(() => { location.hash = '#lyrics'; }); const box = p.locator('.line-input').first(); await box.waitFor(); await box.click(); await box.fill(''); await box.pressSequentially(text); };
   const toShelf = async (p) => { await p.evaluate(() => { location.hash = '#shelf'; }); await p.waitForSelector('.shelf-view'); };
   const status = (p) => p.locator('.tb-save').textContent();
-  const toast = (p, re) => p.waitForFunction((src) => [...document.querySelectorAll('.toast')].some((t) => new RegExp(src).test(t.textContent)), re.source, { timeout: 5000 });
+  // Messages take turns since 1.0.3: a warning stays six seconds before the next one shows.
+  const toast = (p, re) => p.waitForFunction((src) => [...document.querySelectorAll('.toast')].some((t) => new RegExp(src).test(t.textContent)), re.source, { timeout: 25000 });
   const row = (p, id) => p.locator('[data-song-id="' + id + '"]');
   const saved = (p) => p.waitForFunction(() => /^Saved$/.test(document.querySelector('.tb-save').textContent), null, { timeout: 5000 });
   try {
