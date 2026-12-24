@@ -20,6 +20,7 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '
 function resolve(url) {
   let u;
   try { u = decodeURIComponent(String(url).split('?')[0]); } catch (e) { return null; }
+  if (/[\\\0]/.test(u)) return null; // a backslash is a folder step on Windows and a letter elsewhere: refused everywhere
   const file = path.join(ROOT, u === '/' ? 'songwriting-house.html' : u);
   return file.startsWith(ROOT + path.sep) ? file : null;
 }
