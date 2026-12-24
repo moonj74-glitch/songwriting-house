@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var SWH = window.SWH, M = SWH.Music, S = SWH.Store, A = SWH.Audio, UI = SWH.UI, h = UI.h;
-  var VERSION = '1.0.3';
+  var VERSION = '1.0.4';
   var UNDO_PART = { lyrics: 'lyrics', melody: 'melody', chords: 'chords', structure: 'arrangement' };
   // Song fields each undo part restores. Lyric undo also restores scrap paper, so a line moved to scraps comes back once.
   var UNDO_FIELDS = { lyrics: ['lyrics', 'scraps'] };
@@ -1268,4 +1268,13 @@
 
   SWH.Rooms = SWH.Rooms || {};
   document.addEventListener('DOMContentLoaded', function () { App.init(); });
+
+  /* Offline play: after one visit the game opens without a connection (sw.js; songs are not touched). Only on a website; on this
+     computer's own address only when a test asks, so files being worked on are never answered from a kept copy. */
+  try {
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' ||
+      (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && /[?&]offline-test/.test(location.search)))) {
+      navigator.serviceWorker.register('./sw.js').catch(function () {});
+    }
+  } catch (e) { /* offline play is an extra */ }
 })();

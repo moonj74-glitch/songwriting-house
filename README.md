@@ -8,6 +8,15 @@ browser: music is synthesized with the Web Audio API and songs are saved in the
 browser's local storage on that device.
 
 
+## 1.0.4 (test version, not published)
+
+After one visit to the website the game opens without a connection, on a very slow one (after 3 seconds) and while the website is busy.
+`sw.js` keeps the game's own files and nothing else; publish it beside `index.html` (without it the game runs as before). It asks the
+website first, so a new version shows at the first visit, and a half-published version never replaces the whole copy kept before.
+Songs, recordings and settings are not touched. Keep changing every `?v=` together when the game changes; `sw.js` itself does not need
+to change. On this computer's own address it starts only with `?offline-test`. Test: `tests/offline.e2e.js` (11 checks, Chromium).
+Not checked: Safari, a real iPhone, the real website.
+
 ## 1.0.3 (test version, not published)
 
 The December 14 repairs of the public copy (its 1.0.1 and 1.0.2: undo in the Lyric Workshop, a save-failure banner, clearer dialogs, better rhymes and syllable counts, import without duplicates) are now in this source, together with the later save repairs. Where the two differed, the later save repairs stay: a copy or remix that storage refuses is kept in the tab and says so. Importing a backup never counts a song as already there while an edit of it is still waiting to be stored. The one-file build now reads the version-stamped file names.
