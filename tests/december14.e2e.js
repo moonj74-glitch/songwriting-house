@@ -85,6 +85,13 @@ let bad = 0, n = 0;
       await page.waitForFunction(() => /an older warning/.test((document.querySelector('.toast.show') || {}).textContent || ''), null, { timeout: 6000 });
       await page.waitForTimeout(1600); await say('another warning', 'warn'); assert.equal(await shown(), 'an older warning', 'with no press, messages take turns');
     });
+    await check('a message never takes the taps meant for what is behind it; its close button works', async ({ page }) => {
+      await page.waitForTimeout(1600); await page.evaluate(() => { document.querySelectorAll('.toast-close').forEach((b) => b.click()); });
+      await page.evaluate(() => window.SWH.UI.toast('Stamp earned: a made-up stamp with a long enough message', 'stamp')); await page.waitForTimeout(400);
+      const r = await page.evaluate(() => { const at = (e) => { const b = e.getBoundingClientRect(); return document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); }; const m = document.querySelector('.toast .toast-msg'), x = document.querySelector('.toast-close'); return { through: !document.querySelector('.toast').contains(at(m)), close: at(x) === x }; });
+      assert.deepEqual(r, { through: true, close: true });
+      await page.click('.toast-close'); await page.waitForSelector('.toast.show', { state: 'detached', timeout: 3000 }).catch(() => {}); assert.equal(await page.evaluate(() => !!document.querySelector('.toast.show')), false);
+    });
     await check('Tab stays in the top dialog, one Escape closes it, and focus goes back to the button', async ({ page }) => {
       await page.focus('[data-test="tb-options"]'); await page.keyboard.press('Enter'); await page.waitForSelector('[aria-modal="true"]');
       for (let i = 0; i < 25; i++) { await page.keyboard.press('Tab'); assert.ok(await page.evaluate(() => document.querySelector('[aria-modal="true"]').contains(document.activeElement)), 'focus left the dialog'); }
