@@ -3776,6 +3776,8 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
       toastShow(msg, kind);
       return;
     }
+    // A stamp earned by the same press waits until the answer to that press has been read.
+    if (kind === 'stamp' && toastCur && !toastSticky(toastCur.kind) && Date.now() - toastCur.at < READ_MS) { toastQueue.push({ msg: msg, kind: kind }); return; }
     if (!toastCur || !toastSticky(toastCur.kind)) {
       // Nothing important on screen: show now. A routine message waits if a warning is queued ahead of it.
       if (!toastSticky(kind) && toastQueue.length) { toastQueue.push({ msg: msg, kind: kind }); return; }

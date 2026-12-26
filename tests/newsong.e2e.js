@@ -72,6 +72,15 @@ const pass = (name) => { n++; console.log('PASS  ' + name); };
     await ctx.close();
 
     ({ ctx, p, a } = await start());
+    await p.evaluate(() => SWH.App.go('shelf')); await p.waitForSelector('.shelf-view');
+    const file = await p.evaluate(() => SWH.Store.exportSongs([SWH.Store.createSong({ title: 'Imported' })]));
+    await p.setInputFiles('[data-test="import-file"]', { name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(file) });
+    await p.waitForFunction(() => Object.keys(JSON.parse(localStorage.getItem('swh.songs.v1'))).length === 2); await p.waitForTimeout(600);
+    assert.match(await p.textContent('#toast'), /Imported 1 song\./);
+    await p.waitForFunction(() => /stamps? earned/i.test(document.getElementById('toast').textContent), null, { timeout: 9000 }); pass('the answer to an import can be read, and the stamp message follows it');
+    await ctx.close();
+
+    ({ ctx, p, a } = await start());
     for (const room of ['house', 'room/lyrics', 'room/melody', 'room/chords']) {
       await p.evaluate((r) => SWH.App.go(r), room); await p.waitForTimeout(250);
       if (!(await p.evaluate((r) => ('room/' + SWH.App.room) === r || SWH.App.view === r, room))) continue; // a guided room that is not open yet

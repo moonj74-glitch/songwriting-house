@@ -14,6 +14,7 @@ A new song with nothing in it yet is still the open song after a reload. Before,
 saying so, and the next words went into that one (found in a playtest on December 25). The empty song is still not put on the
 shelf; only this tab remembers it, and the bar says **New song**, not **Saved**. The first words
 of a new song are saved at once instead of half a second later. The song's name in the top bar is now a button that renames it, in every room.
+After an import, "Imported 1 song." stays up to be read; a stamp message used to wipe it at once.
 Test: `tests/newsong.e2e.js` (fails on 1.0.4).
 
 ## 1.0.4 (published December 25, 2026)
