@@ -74,8 +74,20 @@
     el.appendChild(h('span', { class: 'toast-msg' }, msg));
     if (toastSticky(kind)) el.appendChild(h('button', { type: 'button', class: 'toast-close', 'aria-label': 'Close message', onclick: toastHide }, '×'));
     el.className = 'toast show' + (kind ? ' toast--' + kind : '') + (toastSticky(kind) ? ' has-close' : '');
+    toastPlace();
     toastArm();
   }
+  /* A message stays clear of the room's Next button (1.0.6): when that button is on screen where the message would be, it goes just above it. */
+  function toastPlace() {
+    var el = document.getElementById('toast'), next = document.querySelector('[data-test="next-room"]');
+    if (!el) return;
+    el.style.bottom = '';
+    if (!next || !toastCur) return;
+    var r = next.getBoundingClientRect(), gap = parseFloat(getComputedStyle(el).bottom) || 18, top = window.innerHeight - gap - el.offsetHeight;
+    if (r.bottom > top && r.top < window.innerHeight - gap) el.style.bottom = Math.round(window.innerHeight - r.top + 8) + 'px';
+  }
+  window.addEventListener('scroll', function () { if (toastCur) toastPlace(); }, { passive: true });
+  window.addEventListener('resize', function () { if (toastCur) toastPlace(); });
   function toast(msg, kind) {
     msg = String(msg);
     kind = kind || '';

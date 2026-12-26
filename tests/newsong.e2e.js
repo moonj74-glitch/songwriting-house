@@ -93,6 +93,18 @@ const pass = (name) => { n++; console.log('PASS  ' + name); };
     const box = await p.evaluate(() => { const r = document.querySelector('.tb-title').getBoundingClientRect(); return { h: r.height, over: document.documentElement.scrollWidth > innerWidth }; });
     assert.ok(box.h >= 24 && !box.over, JSON.stringify(box)); pass('a long name stays inside the bar and is big enough to touch');
     await ctx.close();
+    for (const [w, hgt] of [[320, 568], [390, 844], [844, 390], [1280, 800]]) {
+      ({ ctx, p, a } = await start()); await p.setViewportSize({ width: w, height: hgt });
+      await p.evaluate(() => SWH.App.go('room/lyrics')); await p.waitForSelector('[data-test="next-room"]');
+      const look = () => p.evaluate(() => { const t = document.getElementById('toast').getBoundingClientRect(), n = document.querySelector('[data-test="next-room"]').getBoundingClientRect(), b = document.getElementById('topbar').getBoundingClientRect();
+        return { over: t.right > n.left && t.left < n.right && t.bottom > n.top && t.top < n.bottom, seen: t.bottom <= innerHeight && t.top >= b.bottom, next: n.top < innerHeight && n.bottom > 0 }; });
+      await p.evaluate(() => scrollTo(0, document.documentElement.scrollHeight)); await p.waitForTimeout(150);
+      await p.evaluate(() => SWH.UI.toast('Stamp earned: A made-up stamp. A made-up message that is long enough to take two or three lines on a phone.', 'stamp')); await p.waitForTimeout(450);
+      let o = await look(); assert.ok(o.next && o.seen && !o.over, w + ' ' + JSON.stringify(o));
+      await p.evaluate(() => scrollTo(0, 0)); await p.waitForTimeout(400); await p.evaluate(() => scrollTo(0, document.documentElement.scrollHeight)); await p.waitForTimeout(450);
+      o = await look(); assert.ok(o.next && o.seen && !o.over, w + ' after scrolling ' + JSON.stringify(o)); await ctx.close();
+    }
+    pass('a stamp message never lies on Next, on a phone, sideways or on a computer');
     assert.deepEqual(errors, []); pass('no page errors');
     console.log('ALL ' + n + ' PASS');
   } finally { await browser.close(); server.close(); }

@@ -8,7 +8,12 @@ browser: music is synthesized with the Web Audio API and songs are saved in the
 browser's local storage on that device.
 
 
-## 1.0.5 (test version, not published)
+## 1.0.6 (test version, not published)
+
+A message (such as "Stamp earned") stays clear of the Next button at the foot of a room: on a phone it lay right on it.
+Test: `tests/newsong.e2e.js`.
+
+## 1.0.5 (published December 25, 2026)
 
 A new song with nothing in it yet is still the open song after a reload. Before, the game went back to an older song without
 saying so, and the next words went into that one (found in a playtest on December 25). The empty song is still not put on the
