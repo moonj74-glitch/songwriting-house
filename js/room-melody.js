@@ -537,6 +537,16 @@
   }
 
   /* ---------------- Playback ---------------- */
+  /* A redraw while the song plays must not take the keyboard away from the button in use. */
+  function keepFocus(draw) {
+    var on = document.activeElement, box = on && [refs.transport, refs.tools].filter(function (b) { return b.contains(on); })[0];
+    var at = box ? Array.prototype.indexOf.call(box.querySelectorAll('button, input'), on) : -1, size = box ? box.querySelectorAll('button, input').length : 0;
+    draw();
+    if (!box) return;
+    // "Copy bar" is not there on bar 1, so count from the end when the number of buttons changed
+    var all = box.querySelectorAll('button, input'), next = all[at + (all.length - size)] || all[at];
+    if (next && !next.disabled) next.focus({ preventScroll: true });
+  }
   function renderTransport() {
     var el = UI.clear(refs.transport);
     var chordsReady = hasChords();
@@ -633,6 +643,7 @@
           state.sel = null;
           state.playBar = loc.bar; state.playStep = loc.step;
           renderSectionBar(); renderContext(); renderGrid(); renderSelTools();
+          keepFocus(renderTransport); // its buttons name the bar on screen and act on it
           return;
         }
         if (loc.step !== state.playStep || loc.bar !== state.playBar) {

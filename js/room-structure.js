@@ -64,6 +64,7 @@
   /* Building a valid order here counts as the room's work, the same as pressing Play or Next,
      so leaving through the House button does not keep the Studio locked. */
   function setArrangement(arr, label) {
+    if (state.playing) A.stop(); // what plays is the old order, and the marks would point at the wrong section
     app.commit(function (s) {
       s.arrangement = arr.slice(0, M.MAX_BLOCKS);
       if (app.structureValid()) s.flags.structureOK = true;
@@ -106,7 +107,7 @@
       onclick: function () {
         if (state.suppressClick) { state.suppressClick = false; return; }
         state.sel = sel ? null : i;
-        renderTimeline();
+        renderTimeline(); renderPalette(); // the panel says where the next section goes
       }
     }, h('span', { class: 'block-num' }, String(i + 1)), h('span', { class: 'block-label' }, info.label), h('span', { class: 'block-preview' }, preview(t)));
     var li = h('li', { class: 'block block--' + t + (sel ? ' selected' : '') + (state.playIdx === i ? ' playing' : ''), style: { '--bc': info.color }, 'data-idx': i },
@@ -174,7 +175,7 @@
     li.classList.add('dragging');
     document.addEventListener('pointermove', onDragMove);
     document.addEventListener('pointerup', onDragEnd);
-    document.addEventListener('pointercancel', onDragEnd);
+    document.addEventListener('pointercancel', endDrag);
   }
   function onDragMove(e) {
     var d = state.drag;
@@ -186,7 +187,7 @@
     if (blk && refs.blocks.contains(blk)) {
       d.over = Number(blk.getAttribute('data-idx'));
       if (d.over !== d.from) blk.classList.add('drop-target');
-    }
+    } else d.over = d.from; // let go outside the list: nothing moves
   }
   function onDragEnd() {
     var d = state.drag;
@@ -196,7 +197,7 @@
   function endDrag() {
     document.removeEventListener('pointermove', onDragMove);
     document.removeEventListener('pointerup', onDragEnd);
-    document.removeEventListener('pointercancel', onDragEnd);
+    document.removeEventListener('pointercancel', endDrag);
     if (state.drag && state.drag.li) state.drag.li.classList.remove('dragging');
     if (refs && refs.blocks) refs.blocks.querySelectorAll('.block').forEach(function (b) { b.classList.remove('drop-target'); });
     state.drag = null;

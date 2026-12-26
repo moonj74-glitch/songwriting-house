@@ -12,6 +12,9 @@
 
   function cleanWord(w) { return String(w || '').toLowerCase().replace(/[’']/g, '').replace(/[^a-z]/g, ''); }
 
+  /* Look-ups by a word the player typed ask only for the table's own words: "constructor" is a word, not a table entry. */
+  function own(table, k) { return Object.prototype.hasOwnProperty.call(table, k) ? table[k] : undefined; }
+
   var SYLLABLE_OVERRIDES = {
     the: 1, fire: 1, hour: 1, our: 1, every: 3, everything: 4, evening: 2, family: 3, heaven: 2, poem: 2,
     quiet: 2, idea: 3, real: 1, being: 2, going: 2, doing: 2, people: 2, little: 2, maybe: 2, someone: 2,
@@ -30,7 +33,7 @@
   function syllablesInWord(word) {
     var w = cleanWord(word);
     if (!w) return 0;
-    if (SYLLABLE_OVERRIDES[w]) return SYLLABLE_OVERRIDES[w];
+    if (own(SYLLABLE_OVERRIDES, w)) return own(SYLLABLE_OVERRIDES, w);
     if (w.length <= 3) return 1;
     // Plurals that add a syllable: wish-es, box-es, ros-es, plac-es, chang-es.
     if (/(?:ch|sh|[sxz])es$/.test(w)) return syllablesInWord(w.slice(0, -2)) + 1;
@@ -170,7 +173,7 @@
     var list = (parts[1] || '').split(/\s+/).map(cleanWord).filter(Boolean);
     if (!list.length) return;
     FAMILIES[id] = list;
-    list.forEach(function (w) { if (!WORD_TO_FAMILY[w]) WORD_TO_FAMILY[w] = id; });
+    list.forEach(function (w) { if (!own(WORD_TO_FAMILY, w)) WORD_TO_FAMILY[w] = id; });
   });
 
   /* Common words whose spelling misleads the sound rules below. Each one maps to the rhyme key it
@@ -197,7 +200,7 @@
   function rhymeKey(word) {
     var w = cleanWord(word);
     if (!w) return '';
-    if (KEY_EXCEPTIONS[w]) return KEY_EXCEPTIONS[w];
+    if (own(KEY_EXCEPTIONS, w)) return own(KEY_EXCEPTIONS, w);
     if (/[^aeiou]y$/.test(w)) return syllablesInWord(w) === 1 ? 'eye' : 'ee';
     if (/(igh|ie)$/.test(w) && w.length <= 5) return 'eye';
     var key;
@@ -241,9 +244,9 @@
   function familyOf(word) {
     var w = cleanWord(word);
     if (!w) return null;
-    if (WORD_TO_FAMILY[w]) return WORD_TO_FAMILY[w];
+    if (own(WORD_TO_FAMILY, w)) return own(WORD_TO_FAMILY, w);
     var k = rhymeKey(w);
-    return KEY_TO_FAMILY[k] || null;
+    return own(KEY_TO_FAMILY, k) || null;
   }
 
   /* Group id used to compare line endings. */
@@ -264,7 +267,7 @@
         if (other && FAMILIES[other]) near = near.concat(FAMILIES[other]);
       });
     }
-    var seen = {};
+    var seen = Object.create(null);
     near = near.filter(function (x) { if (x === w || seen[x] || perfect.indexOf(x) !== -1) return false; seen[x] = true; return true; });
     return { word: w, family: fam, perfect: perfect.slice(0, 16), near: near.slice(0, 10) };
   }
@@ -273,9 +276,9 @@
   function rhymeScheme(lines) {
     var groups = (lines || []).map(function (l) { return rhymeGroup(lastWord(l)); });
     var letters = [];
-    var map = {};
+    var map = Object.create(null);
     var next = 0;
-    var counts = {};
+    var counts = Object.create(null);
     groups.forEach(function (g) { if (g) counts[g] = (counts[g] || 0) + 1; });
     groups.forEach(function (g) {
       if (!g) { letters.push(''); return; }

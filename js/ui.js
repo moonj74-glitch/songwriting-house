@@ -190,7 +190,10 @@
     });
     box.appendChild(actions);
     overlay.appendChild(box);
-    overlay.addEventListener('click', function (e) { if (e.target === overlay && opts.dismissible !== false) close(); });
+    // a drag that began inside the box (selecting text) and ended outside it is not a tap outside
+    var downOutside = false;
+    overlay.addEventListener('pointerdown', function (e) { downOutside = e.target === overlay; });
+    overlay.addEventListener('click', function (e) { if (e.target === overlay && downOutside && opts.dismissible !== false) close(); });
     var trap = trapFocus(box, { onEscape: opts.dismissible !== false ? function () { close(); } : null });
     document.body.appendChild(overlay);
     var api = { close: close, box: box, body: body };

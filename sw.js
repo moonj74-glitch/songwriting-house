@@ -38,11 +38,9 @@ self.addEventListener('fetch', (e) => {
   const req = e.request, url = new URL(req.url); if (req.method !== 'GET' || !url.href.startsWith(HOME)) return;
   const cached = (key) => caches.open(CACHE).then((c) => c.match(key));
   if (req.mode !== 'navigate') {
-    /* a file: a versioned one (?v=) comes from its kept copy, which is refreshed for next time; any other is asked for first */
-    const net = fetch(req);
-    if (!url.search) { e.respondWith(net.catch(() => cached(url.href).then((c) => c || Response.error()))); return; }
-    e.waitUntil(net.then((res) => (ok(res) ? caches.open(CACHE).then((c) => { const copy = res.clone(); return c.match(url.href).then((had) => (had ? c.put(url.href, copy) : null)); }) : null)).catch(() => {}));
-    e.respondWith(cached(url.href).then((c) => c || net)); return;
+    /* a file: a versioned one (?v=) never changes, so its kept copy is used as it is; only keep() writes here. Any other is asked for first */
+    if (!url.search) { e.respondWith(fetch(req).catch(() => cached(url.href).then((c) => c || Response.error()))); return; }
+    e.respondWith(cached(url.href).then((c) => c || fetch(req))); return;
   }
   if (url.pathname !== new URL(HOME).pathname && url.pathname !== new URL(HOME).pathname + 'index.html') return;
   const net = fetch(req);

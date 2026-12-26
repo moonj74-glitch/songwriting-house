@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var SWH = window.SWH, M = SWH.Music, S = SWH.Store, A = SWH.Audio, UI = SWH.UI, h = UI.h;
-  var VERSION = '1.0.6';
+  var VERSION = '1.0.7';
   var KEY_BLANK = 'swh.blank'; // sessionStorage: the new, still empty song open in this tab
   var UNDO_PART = { lyrics: 'lyrics', melody: 'melody', chords: 'chords', structure: 'arrangement' };
   // Song fields each undo part restores. Lyric undo also restores scrap paper, so a line moved to scraps comes back once.
@@ -1150,6 +1150,7 @@
         if (f.size > 2 * 1024 * 1024) { UI.toast('That file is too big to be a Songwriting House backup.', 'warn'); fileInput.value = ''; return; }
         var reader = new FileReader();
         reader.onload = function () { self.importBackup(String(reader.result)); fileInput.value = ''; };
+        reader.onerror = function () { UI.toast('That file could not be read. Nothing was imported.', 'warn'); fileInput.value = ''; };
         reader.readAsText(f);
       });
       var list = h('ul', { class: 'shelf-list' });

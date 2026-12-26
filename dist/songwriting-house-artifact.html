@@ -1559,6 +1559,9 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
 
   function cleanWord(w) { return String(w || '').toLowerCase().replace(/[’']/g, '').replace(/[^a-z]/g, ''); }
 
+  /* Look-ups by a word the player typed ask only for the table's own words: "constructor" is a word, not a table entry. */
+  function own(table, k) { return Object.prototype.hasOwnProperty.call(table, k) ? table[k] : undefined; }
+
   var SYLLABLE_OVERRIDES = {
     the: 1, fire: 1, hour: 1, our: 1, every: 3, everything: 4, evening: 2, family: 3, heaven: 2, poem: 2,
     quiet: 2, idea: 3, real: 1, being: 2, going: 2, doing: 2, people: 2, little: 2, maybe: 2, someone: 2,
@@ -1577,7 +1580,7 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
   function syllablesInWord(word) {
     var w = cleanWord(word);
     if (!w) return 0;
-    if (SYLLABLE_OVERRIDES[w]) return SYLLABLE_OVERRIDES[w];
+    if (own(SYLLABLE_OVERRIDES, w)) return own(SYLLABLE_OVERRIDES, w);
     if (w.length <= 3) return 1;
     // Plurals that add a syllable: wish-es, box-es, ros-es, plac-es, chang-es.
     if (/(?:ch|sh|[sxz])es$/.test(w)) return syllablesInWord(w.slice(0, -2)) + 1;
@@ -1717,7 +1720,7 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
     var list = (parts[1] || '').split(/\s+/).map(cleanWord).filter(Boolean);
     if (!list.length) return;
     FAMILIES[id] = list;
-    list.forEach(function (w) { if (!WORD_TO_FAMILY[w]) WORD_TO_FAMILY[w] = id; });
+    list.forEach(function (w) { if (!own(WORD_TO_FAMILY, w)) WORD_TO_FAMILY[w] = id; });
   });
 
   /* Common words whose spelling misleads the sound rules below. Each one maps to the rhyme key it
@@ -1744,7 +1747,7 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
   function rhymeKey(word) {
     var w = cleanWord(word);
     if (!w) return '';
-    if (KEY_EXCEPTIONS[w]) return KEY_EXCEPTIONS[w];
+    if (own(KEY_EXCEPTIONS, w)) return own(KEY_EXCEPTIONS, w);
     if (/[^aeiou]y$/.test(w)) return syllablesInWord(w) === 1 ? 'eye' : 'ee';
     if (/(igh|ie)$/.test(w) && w.length <= 5) return 'eye';
     var key;
@@ -1788,9 +1791,9 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
   function familyOf(word) {
     var w = cleanWord(word);
     if (!w) return null;
-    if (WORD_TO_FAMILY[w]) return WORD_TO_FAMILY[w];
+    if (own(WORD_TO_FAMILY, w)) return own(WORD_TO_FAMILY, w);
     var k = rhymeKey(w);
-    return KEY_TO_FAMILY[k] || null;
+    return own(KEY_TO_FAMILY, k) || null;
   }
 
   /* Group id used to compare line endings. */
@@ -1811,7 +1814,7 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
         if (other && FAMILIES[other]) near = near.concat(FAMILIES[other]);
       });
     }
-    var seen = {};
+    var seen = Object.create(null);
     near = near.filter(function (x) { if (x === w || seen[x] || perfect.indexOf(x) !== -1) return false; seen[x] = true; return true; });
     return { word: w, family: fam, perfect: perfect.slice(0, 16), near: near.slice(0, 10) };
   }
@@ -1820,9 +1823,9 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
   function rhymeScheme(lines) {
     var groups = (lines || []).map(function (l) { return rhymeGroup(lastWord(l)); });
     var letters = [];
-    var map = {};
+    var map = Object.create(null);
     var next = 0;
-    var counts = {};
+    var counts = Object.create(null);
     groups.forEach(function (g) { if (g) counts[g] = (counts[g] || 0) + 1; });
     groups.forEach(function (g) {
       if (!g) { letters.push(''); return; }
@@ -3872,7 +3875,10 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
     });
     box.appendChild(actions);
     overlay.appendChild(box);
-    overlay.addEventListener('click', function (e) { if (e.target === overlay && opts.dismissible !== false) close(); });
+    // a drag that began inside the box (selecting text) and ended outside it is not a tap outside
+    var downOutside = false;
+    overlay.addEventListener('pointerdown', function (e) { downOutside = e.target === overlay; });
+    overlay.addEventListener('click', function (e) { if (e.target === overlay && downOutside && opts.dismissible !== false) close(); });
     var trap = trapFocus(box, { onEscape: opts.dismissible !== false ? function () { close(); } : null });
     document.body.appendChild(overlay);
     var api = { close: close, box: box, body: body };
@@ -4448,6 +4454,7 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
     'Each line becomes one bar of music later, about two or three seconds long.'
   ];
 
+  var SCRAPS_MAX = 30; // as many as a saved song keeps (store.js)
   var state = { section: 'verse1', focus: { key: 'verse1', i: 0 }, rhythmOpen: null, spark: 0, choosingTopic: false };
   var app, shell, guide, refs, lastSel = null, playing = null, rhymeNoteTimer = null, lastRhymeNote = '';
   // Typing makes one undo step per burst: a new step starts on another line or after a short pause.
@@ -4610,8 +4617,9 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
     var scrapBtn = h('button', { type: 'button', class: 'btn-mini', 'aria-label': 'Move line ' + (i + 1) + ' to scrap paper', onclick: function () {
       var text = song().lyrics[sec.key][i];
       if (!text.trim()) { UI.toast('That line is empty.'); return; }
+      if (song().scraps.length >= SCRAPS_MAX) { UI.toast('The scrap paper is full (' + SCRAPS_MAX + '). Use or throw away a scrap first.', 'warn'); return; }
       typing = null;
-      app.commit(function (x) { x.scraps.unshift(text); x.scraps = x.scraps.slice(0, 30); x.lyrics[sec.key][i] = ''; }, { undo: 'Move line to scrap paper' });
+      app.commit(function (x) { x.scraps.unshift(text); x.lyrics[sec.key][i] = ''; }, { undo: 'Move line to scrap paper' });
       guide.say('Saved to scrap paper. Nothing is lost. Try a fresh version of that line.');
       renderWrite(); renderScraps(); afterChange();
     } }, 'Scrap');
@@ -4753,10 +4761,11 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
     var before = v.slice(0, start), after = v.slice(end);
     var pre = before && !/\s$/.test(before) ? ' ' : '';
     var post = after && !/^[\s.,!?]/.test(after) ? ' ' : '';
-    var nv = (before + pre + word + post + after).slice(0, 90);
+    var nv = before + pre + word + post + after;
+    if (nv.length > 90) { UI.toast('No room for that word on this line.', 'warn'); return; }
     typing = null; // an added word is its own undo step
     input.value = nv;
-    var pos = Math.min(nv.length, (before + pre + word).length);
+    var pos = (before + pre + word).length;
     input.focus();
     try { input.setSelectionRange(pos, pos); } catch (e) { /* ignore */ }
     input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -5393,6 +5402,16 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
   }
 
   /* ---------------- Playback ---------------- */
+  /* A redraw while the song plays must not take the keyboard away from the button in use. */
+  function keepFocus(draw) {
+    var on = document.activeElement, box = on && [refs.transport, refs.tools].filter(function (b) { return b.contains(on); })[0];
+    var at = box ? Array.prototype.indexOf.call(box.querySelectorAll('button, input'), on) : -1, size = box ? box.querySelectorAll('button, input').length : 0;
+    draw();
+    if (!box) return;
+    // "Copy bar" is not there on bar 1, so count from the end when the number of buttons changed
+    var all = box.querySelectorAll('button, input'), next = all[at + (all.length - size)] || all[at];
+    if (next && !next.disabled) next.focus({ preventScroll: true });
+  }
   function renderTransport() {
     var el = UI.clear(refs.transport);
     var chordsReady = hasChords();
@@ -5489,6 +5508,7 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
           state.sel = null;
           state.playBar = loc.bar; state.playStep = loc.step;
           renderSectionBar(); renderContext(); renderGrid(); renderSelTools();
+          keepFocus(renderTransport); // its buttons name the bar on screen and act on it
           return;
         }
         if (loc.step !== state.playStep || loc.bar !== state.playBar) {
@@ -5918,6 +5938,7 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
   /* Building a valid order here counts as the room's work, the same as pressing Play or Next,
      so leaving through the House button does not keep the Studio locked. */
   function setArrangement(arr, label) {
+    if (state.playing) A.stop(); // what plays is the old order, and the marks would point at the wrong section
     app.commit(function (s) {
       s.arrangement = arr.slice(0, M.MAX_BLOCKS);
       if (app.structureValid()) s.flags.structureOK = true;
@@ -5960,7 +5981,7 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
       onclick: function () {
         if (state.suppressClick) { state.suppressClick = false; return; }
         state.sel = sel ? null : i;
-        renderTimeline();
+        renderTimeline(); renderPalette(); // the panel says where the next section goes
       }
     }, h('span', { class: 'block-num' }, String(i + 1)), h('span', { class: 'block-label' }, info.label), h('span', { class: 'block-preview' }, preview(t)));
     var li = h('li', { class: 'block block--' + t + (sel ? ' selected' : '') + (state.playIdx === i ? ' playing' : ''), style: { '--bc': info.color }, 'data-idx': i },
@@ -6028,7 +6049,7 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
     li.classList.add('dragging');
     document.addEventListener('pointermove', onDragMove);
     document.addEventListener('pointerup', onDragEnd);
-    document.addEventListener('pointercancel', onDragEnd);
+    document.addEventListener('pointercancel', endDrag);
   }
   function onDragMove(e) {
     var d = state.drag;
@@ -6040,7 +6061,7 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
     if (blk && refs.blocks.contains(blk)) {
       d.over = Number(blk.getAttribute('data-idx'));
       if (d.over !== d.from) blk.classList.add('drop-target');
-    }
+    } else d.over = d.from; // let go outside the list: nothing moves
   }
   function onDragEnd() {
     var d = state.drag;
@@ -6050,7 +6071,7 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
   function endDrag() {
     document.removeEventListener('pointermove', onDragMove);
     document.removeEventListener('pointerup', onDragEnd);
-    document.removeEventListener('pointercancel', onDragEnd);
+    document.removeEventListener('pointercancel', endDrag);
     if (state.drag && state.drag.li) state.drag.li.classList.remove('dragging');
     if (refs && refs.blocks) refs.blocks.querySelectorAll('.block').forEach(function (b) { b.classList.remove('drop-target'); });
     state.drag = null;
@@ -6526,6 +6547,7 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
         var wasFull = !info.stopped && state.from === 0;
         state.playing = false;
         if (!refs || !document.body.contains(refs.stage)) return;
+        if ((info.stopped || !state.loop) && refs.remixSaid && refs.remixSaid.textContent === 'Playing the remix.') refs.remixSaid.textContent = '';
         if (wasFull) app.commit(function (x) { x.stats.fullPlays++; });
         if (!info.stopped && state.loop) { play(0); return; }
         if (wasFull) {
@@ -6711,7 +6733,7 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
 (function () {
   'use strict';
   var SWH = window.SWH, M = SWH.Music, S = SWH.Store, A = SWH.Audio, UI = SWH.UI, h = UI.h;
-  var VERSION = '1.0.6';
+  var VERSION = '1.0.7';
   var KEY_BLANK = 'swh.blank'; // sessionStorage: the new, still empty song open in this tab
   var UNDO_PART = { lyrics: 'lyrics', melody: 'melody', chords: 'chords', structure: 'arrangement' };
   // Song fields each undo part restores. Lyric undo also restores scrap paper, so a line moved to scraps comes back once.
@@ -7859,6 +7881,7 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
         if (f.size > 2 * 1024 * 1024) { UI.toast('That file is too big to be a Songwriting House backup.', 'warn'); fileInput.value = ''; return; }
         var reader = new FileReader();
         reader.onload = function () { self.importBackup(String(reader.result)); fileInput.value = ''; };
+        reader.onerror = function () { UI.toast('That file could not be read. Nothing was imported.', 'warn'); fileInput.value = ''; };
         reader.readAsText(f);
       });
       var list = h('ul', { class: 'shelf-list' });

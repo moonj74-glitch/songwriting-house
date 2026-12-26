@@ -20,6 +20,7 @@
     'Each line becomes one bar of music later, about two or three seconds long.'
   ];
 
+  var SCRAPS_MAX = 30; // as many as a saved song keeps (store.js)
   var state = { section: 'verse1', focus: { key: 'verse1', i: 0 }, rhythmOpen: null, spark: 0, choosingTopic: false };
   var app, shell, guide, refs, lastSel = null, playing = null, rhymeNoteTimer = null, lastRhymeNote = '';
   // Typing makes one undo step per burst: a new step starts on another line or after a short pause.
@@ -182,8 +183,9 @@
     var scrapBtn = h('button', { type: 'button', class: 'btn-mini', 'aria-label': 'Move line ' + (i + 1) + ' to scrap paper', onclick: function () {
       var text = song().lyrics[sec.key][i];
       if (!text.trim()) { UI.toast('That line is empty.'); return; }
+      if (song().scraps.length >= SCRAPS_MAX) { UI.toast('The scrap paper is full (' + SCRAPS_MAX + '). Use or throw away a scrap first.', 'warn'); return; }
       typing = null;
-      app.commit(function (x) { x.scraps.unshift(text); x.scraps = x.scraps.slice(0, 30); x.lyrics[sec.key][i] = ''; }, { undo: 'Move line to scrap paper' });
+      app.commit(function (x) { x.scraps.unshift(text); x.lyrics[sec.key][i] = ''; }, { undo: 'Move line to scrap paper' });
       guide.say('Saved to scrap paper. Nothing is lost. Try a fresh version of that line.');
       renderWrite(); renderScraps(); afterChange();
     } }, 'Scrap');
@@ -325,10 +327,11 @@
     var before = v.slice(0, start), after = v.slice(end);
     var pre = before && !/\s$/.test(before) ? ' ' : '';
     var post = after && !/^[\s.,!?]/.test(after) ? ' ' : '';
-    var nv = (before + pre + word + post + after).slice(0, 90);
+    var nv = before + pre + word + post + after;
+    if (nv.length > 90) { UI.toast('No room for that word on this line.', 'warn'); return; }
     typing = null; // an added word is its own undo step
     input.value = nv;
-    var pos = Math.min(nv.length, (before + pre + word).length);
+    var pos = (before + pre + word).length;
     input.focus();
     try { input.setSelectionRange(pos, pos); } catch (e) { /* ignore */ }
     input.dispatchEvent(new Event('input', { bubbles: true }));

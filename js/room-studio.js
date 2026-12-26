@@ -386,6 +386,7 @@
         var wasFull = !info.stopped && state.from === 0;
         state.playing = false;
         if (!refs || !document.body.contains(refs.stage)) return;
+        if ((info.stopped || !state.loop) && refs.remixSaid && refs.remixSaid.textContent === 'Playing the remix.') refs.remixSaid.textContent = '';
         if (wasFull) app.commit(function (x) { x.stats.fullPlays++; });
         if (!info.stopped && state.loop) { play(0); return; }
         if (wasFull) {

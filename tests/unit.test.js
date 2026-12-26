@@ -988,3 +988,25 @@ test('null, legacy and valid records are unaffected by nested carry', () => {
   assert.equal(valid.title, 'Plain');
   assert.deepEqual(Object.keys(valid.lyrics).sort(), ['bridge', 'chorus', 'verse1', 'verse2', 'verse3']);
 });
+
+/* The code check of December 26, 2026 (1.0.7). */
+test('a word that is also a built-in name is an ordinary word', () => {
+  ['constructor', 'toString', 'valueOf', 'hasOwnProperty', '__proto__'].forEach((w) => {
+    const line = 'I am the ' + w, r = L.rhymesWith(L.lastWord(line));
+    assert.ok(Array.isArray(r.perfect) && Array.isArray(r.near), w);
+    assert.equal(typeof L.countLineSyllables(line), 'number', w);
+    assert.equal(L.rhymeScheme([line, line, 'home', '']).letters.join(''), 'AAB', w);
+  });
+});
+
+test('offline: a kept file is used as it is and never overwritten on its own', async () => {
+  const code = require('node:fs').readFileSync(require('node:path').join(__dirname, '../sw.js'), 'utf8');
+  const kept = new Map([['https://x/play/js/a.js?v=1', 'old a'], ['https://x/play/', 'old page']]), on = {}, waits = []; let asked = 0;
+  const cache = { match: async (u) => (kept.has(u) ? { text: async () => kept.get(u) } : undefined), put: async (u, r) => { kept.set(u, await r.text()); }, keys: async () => [], delete: async () => {} };
+  const answer = (t) => ({ ok: true, redirected: false, status: 200, text: async () => t, clone: () => answer(t) });
+  require('node:vm').runInNewContext(code, { self: { location: new URL('https://x/play/sw.js'), addEventListener: (t, f) => { on[t] = f; } }, URL, caches: { open: async () => cache }, fetch: async () => { asked++; return answer('new a'); }, Response, setTimeout, clearTimeout });
+  const ask = (url) => new Promise((ok, no) => on.fetch({ request: { url, method: 'GET', mode: 'no-cors' }, respondWith: (p) => Promise.resolve(p).then(ok, no), waitUntil: (p) => waits.push(p) }));
+  assert.equal(await (await ask('https://x/play/js/a.js?v=1')).text(), 'old a'); await Promise.all(waits); await new Promise((r) => setTimeout(r, 10));
+  assert.equal(kept.get('https://x/play/js/a.js?v=1'), 'old a'); assert.equal(asked, 0);
+  assert.equal(await (await ask('https://x/play/js/b.js?v=2')).text(), 'new a', 'one that is not kept comes from the website');
+});

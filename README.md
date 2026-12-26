@@ -8,7 +8,20 @@ browser: music is synthesized with the Web Audio API and songs are saved in the
 browser's local storage on that device.
 
 
-## 1.0.6 (test version, not published)
+## 1.0.7 (test version, not published)
+
+The repairs from the code check of December 26, 2026 (Claude, Opus 5.6, claude-opus-5-6). The save format is unchanged.
+- The 31st scrap no longer pushes out the oldest one: the line stays where it is and the game says the scrap paper is full.
+- A line ending in "constructor" no longer closes the Lyric Workshop.
+- A spark or rhyme word that does not fit is not added; it used to cut off the end of the line.
+- An import file that cannot be read says so.
+- Offline: a kept file is never overwritten one at a time, so an old page can't get new scripts.
+- Melody Room: "Copy bar" and "Clear this bar" name and change the bar on screen while the melody plays.
+- Structure Room: the panel says where the next section goes; a drag that ends outside the list, or is interrupted, moves nothing; an edit during playback stops the old order.
+- Studio: "Playing the remix." goes away when the remix ends. A text selection that ends outside a dialog no longer closes it.
+Tests: `tests/unit.test.js`, `tests/paidcheck.e2e.js` (each check fails on 1.0.6). Nothing was listened to.
+
+## 1.0.6 (published December 25, 2026)
 
 A message (such as "Stamp earned") stays clear of the Next button at the foot of a room: on a phone it lay right on it.
 Test: `tests/newsong.e2e.js`.
