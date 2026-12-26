@@ -20,7 +20,7 @@
     'Repeating a bar and changing one note is a quick way to build a phrase.'
   ];
   var BLOCKED = {
-    barline: 'That note already reaches the end of the bar. In this version, notes stay inside their bar.',
+    barline: 'That would go past the edge of the bar. In this version, notes stay inside their bar.',
     blocked: 'Another note is in the way. Move or delete it to make room.',
     shortest: 'That is already the shortest note, half a beat.'
   };
@@ -149,7 +149,7 @@
   function renderContext() {
     var el = UI.clear(refs.context), s = song();
     var lines = [];
-    if (state.demo) lines.push({ label: 'Example', text: 'An instrumental phrase over C, F, A minor and G.' });
+    if (state.demo) lines.push({ label: 'Example', text: 'An instrumental phrase over four chords (C, F, A minor and G when the song is in C).' });
     else if (state.section === 'verse') {
       lines.push({ label: 'Verse 1, line ' + (state.bar + 1), text: s.lyrics.verse1[state.bar] });
       if (s.lyrics.verse2[state.bar].trim()) lines.push({ label: 'Verse 2, line ' + (state.bar + 1), text: s.lyrics.verse2[state.bar] });
@@ -473,7 +473,7 @@
     commitBar(res.bar, 'Change length');
     var n = res.bar[state.sel];
     A.previewNote(M.degreeToMidi(n.p, song().key), song().sound.lead, Math.min(1.2, n.l * 0.25));
-    if (n.l >= 4 && delta > 0) say('A long note gives the singer room to breathe.');
+    if (n.l >= 4 && delta > 0) say('A long note gives the line a place to rest. Leave a gap after it for a breath.');
     renderAfterEdit();
   }
   function del() {
@@ -682,7 +682,7 @@
       } }, UI.icon('play'), " Hear Pip's example"));
       return;
     }
-    el.appendChild(h('p', null, 'This example plays over C, F, A minor and G. You can use it as a starting point and change it, or go back to your own melody.'));
+    el.appendChild(h('p', null, 'This example plays over four chords (C, F, A minor and G when the song is in C). You can use it as a starting point and change it, or go back to your own melody.'));
     el.appendChild(h('div', { class: 'stack' },
       h('button', { type: 'button', class: 'btn btn-play', onclick: function () { play('section'); } }, UI.icon('play'), ' Play it again'),
       h('button', { type: 'button', class: 'btn', 'data-test': 'demo-use', onclick: function () {

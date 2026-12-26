@@ -1347,7 +1347,7 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
     else out.push('Opening with a verse lets the story set the scene before the chorus arrives.');
     if (choruses === 0) out.push('No chorus here, so the song keeps moving forward like a story, without a home base to return to.');
     else if (choruses === 1) out.push('The chorus appears once, so it works like a single arrival point.');
-    else out.push('The chorus comes back ' + choruses + ' times. Each return makes it more familiar, which is how a chorus starts to feel like home.');
+    else out.push('The chorus appears ' + choruses + ' times. Each return makes it more familiar, which is how a chorus starts to feel like home.');
     for (var i = 1; i < blocks.length; i++) {
       if (blocks[i] === 'chorus' && blocks[i - 1] === 'chorus') { out.push('Two choruses in a row make a bigger, repeated moment, like a crowd singing along.'); break; }
       if (isVerse(blocks[i]) && isVerse(blocks[i - 1])) { out.push('Back-to-back verses give the story more room before the chorus lands.'); break; }
@@ -4893,7 +4893,7 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
     'Repeating a bar and changing one note is a quick way to build a phrase.'
   ];
   var BLOCKED = {
-    barline: 'That note already reaches the end of the bar. In this version, notes stay inside their bar.',
+    barline: 'That would go past the edge of the bar. In this version, notes stay inside their bar.',
     blocked: 'Another note is in the way. Move or delete it to make room.',
     shortest: 'That is already the shortest note, half a beat.'
   };
@@ -5022,7 +5022,7 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
   function renderContext() {
     var el = UI.clear(refs.context), s = song();
     var lines = [];
-    if (state.demo) lines.push({ label: 'Example', text: 'An instrumental phrase over C, F, A minor and G.' });
+    if (state.demo) lines.push({ label: 'Example', text: 'An instrumental phrase over four chords (C, F, A minor and G when the song is in C).' });
     else if (state.section === 'verse') {
       lines.push({ label: 'Verse 1, line ' + (state.bar + 1), text: s.lyrics.verse1[state.bar] });
       if (s.lyrics.verse2[state.bar].trim()) lines.push({ label: 'Verse 2, line ' + (state.bar + 1), text: s.lyrics.verse2[state.bar] });
@@ -5346,7 +5346,7 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
     commitBar(res.bar, 'Change length');
     var n = res.bar[state.sel];
     A.previewNote(M.degreeToMidi(n.p, song().key), song().sound.lead, Math.min(1.2, n.l * 0.25));
-    if (n.l >= 4 && delta > 0) say('A long note gives the singer room to breathe.');
+    if (n.l >= 4 && delta > 0) say('A long note gives the line a place to rest. Leave a gap after it for a breath.');
     renderAfterEdit();
   }
   function del() {
@@ -5555,7 +5555,7 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
       } }, UI.icon('play'), " Hear Pip's example"));
       return;
     }
-    el.appendChild(h('p', null, 'This example plays over C, F, A minor and G. You can use it as a starting point and change it, or go back to your own melody.'));
+    el.appendChild(h('p', null, 'This example plays over four chords (C, F, A minor and G when the song is in C). You can use it as a starting point and change it, or go back to your own melody.'));
     el.appendChild(h('div', { class: 'stack' },
       h('button', { type: 'button', class: 'btn btn-play', onclick: function () { play('section'); } }, UI.icon('play'), ' Play it again'),
       h('button', { type: 'button', class: 'btn', 'data-test': 'demo-use', onclick: function () {
@@ -6119,7 +6119,7 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
     el.appendChild(ul);
     var sg = song(), empties = [];
     if (sg.arrangement.indexOf('bridge') !== -1 && !sg.lyrics.bridge.some(function (l) { return l.trim(); }) && !M.countNotes(sg.melody.bridge) && !sg.chords.bridge.some(Boolean))
-      empties.push('The bridge is in your arrangement but has no words, melody or chords yet, so it will be silent. Visit the other rooms to fill it in.');
+      empties.push('The bridge is in your arrangement but has no words, melody or chords yet, so no tune and no chords will play there. Visit the other rooms to fill it in.');
     if (sg.arrangement.indexOf('verse3') !== -1 && !sg.lyrics.verse3.some(function (l) { return l.trim(); }))
       empties.push('Verse 3 has no words yet. It will play the verse melody on its own.');
     empties.forEach(function (t) { el.appendChild(h('p', { class: 'warn-note' }, t)); });
@@ -6741,7 +6741,7 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
 (function () {
   'use strict';
   var SWH = window.SWH, M = SWH.Music, S = SWH.Store, A = SWH.Audio, UI = SWH.UI, h = UI.h;
-  var VERSION = '1.0.7';
+  var VERSION = '1.0.8';
   var KEY_BLANK = 'swh.blank'; // sessionStorage: the new, still empty song open in this tab
   var UNDO_PART = { lyrics: 'lyrics', melody: 'melody', chords: 'chords', structure: 'arrangement' };
   // Song fields each undo part restores. Lyric undo also restores scrap paper, so a line moved to scraps comes back once.

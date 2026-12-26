@@ -469,7 +469,7 @@
     else out.push('Opening with a verse lets the story set the scene before the chorus arrives.');
     if (choruses === 0) out.push('No chorus here, so the song keeps moving forward like a story, without a home base to return to.');
     else if (choruses === 1) out.push('The chorus appears once, so it works like a single arrival point.');
-    else out.push('The chorus comes back ' + choruses + ' times. Each return makes it more familiar, which is how a chorus starts to feel like home.');
+    else out.push('The chorus appears ' + choruses + ' times. Each return makes it more familiar, which is how a chorus starts to feel like home.');
     for (var i = 1; i < blocks.length; i++) {
       if (blocks[i] === 'chorus' && blocks[i - 1] === 'chorus') { out.push('Two choruses in a row make a bigger, repeated moment, like a crowd singing along.'); break; }
       if (isVerse(blocks[i]) && isVerse(blocks[i - 1])) { out.push('Back-to-back verses give the story more room before the chorus lands.'); break; }

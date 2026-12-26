@@ -8,6 +8,12 @@ browser: music is synthesized with the Web Audio API and songs are saved in the
 browser's local storage on that device.
 
 
+## 1.0.8 (test version, not published)
+
+Six wordings that were not quite true, found by the fact check of December 26, 2026 (Claude, Opus 5.6, claude-opus-5-6). Only words change.
+- A long note is a place to rest; the breath needs a gap after it. A note that would cross the bar's edge is told so. The example's four chords are named for the key of C, since the example follows the song's key.
+- The chorus "appears" that many times; the first time it does not come back. An empty bridge can still have a beat, so it is no longer called silent.
+
 ## 1.0.7 (test version, not published)
 
 The repairs from the code check of December 26, 2026 (Claude, Opus 5.6, claude-opus-5-6). The save format is unchanged.

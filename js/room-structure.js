@@ -237,7 +237,7 @@
     el.appendChild(ul);
     var sg = song(), empties = [];
     if (sg.arrangement.indexOf('bridge') !== -1 && !sg.lyrics.bridge.some(function (l) { return l.trim(); }) && !M.countNotes(sg.melody.bridge) && !sg.chords.bridge.some(Boolean))
-      empties.push('The bridge is in your arrangement but has no words, melody or chords yet, so it will be silent. Visit the other rooms to fill it in.');
+      empties.push('The bridge is in your arrangement but has no words, melody or chords yet, so no tune and no chords will play there. Visit the other rooms to fill it in.');
     if (sg.arrangement.indexOf('verse3') !== -1 && !sg.lyrics.verse3.some(function (l) { return l.trim(); }))
       empties.push('Verse 3 has no words yet. It will play the verse melody on its own.');
     empties.forEach(function (t) { el.appendChild(h('p', { class: 'warn-note' }, t)); });
