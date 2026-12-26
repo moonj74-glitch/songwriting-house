@@ -2,7 +2,8 @@
 (function () {
   'use strict';
   var SWH = window.SWH, M = SWH.Music, S = SWH.Store, A = SWH.Audio, UI = SWH.UI, h = UI.h;
-  var VERSION = '1.0.4';
+  var VERSION = '1.0.5';
+  var KEY_BLANK = 'swh.blank'; // sessionStorage: the new, still empty song open in this tab
   var UNDO_PART = { lyrics: 'lyrics', melody: 'melody', chords: 'chords', structure: 'arrangement' };
   // Song fields each undo part restores. Lyric undo also restores scrap paper, so a line moved to scraps comes back once.
   var UNDO_FIELDS = { lyrics: ['lyrics', 'scraps'] };
@@ -41,8 +42,12 @@
       this.lib.onNotes = function () { App.tidyLater(); };
       var id = this.profile.currentSongId;
       this.song = (id && this.lib.get(id)) || null;
+      // A new song that has nothing in it yet is not on the shelf. After a reload it is still the open song,
+      // so the next words never go into an older one.
+      var blank = this.blankSong();
+      if (blank) { this.song = blank; this.profile.currentSongId = blank.id; }
       if (!this.song && this.lib.count()) this.song = this.lib.get(this.lib.list()[0].id);
-      this.songWasStored = !!this.song;
+      this.songWasStored = !!this.song && !blank;
       this.applySettings();
 
       var unlock = function () { A.unlock(); };
@@ -68,6 +73,22 @@
       var health = this.lib.health();
       if (health.quarantined.length) setTimeout(function () { self.showSetAside(health.quarantined); }, 250);
       if (health.blocked) { this.setSaveStatus('error'); UI.toast('Saved data on this device could not be read, so saving is paused to protect it. Use "Download backup" to keep new work.', 'warn'); }
+    },
+
+    /* Remember, in this tab only, that a new and still empty song is open. */
+    keepBlank: function (song) {
+      try {
+        if (song) window.sessionStorage.setItem(KEY_BLANK, JSON.stringify({ id: song.id, mode: song.mode }));
+        else window.sessionStorage.removeItem(KEY_BLANK);
+      } catch (e) { /* without it, a reload opens the newest song, as before */ }
+    },
+    blankSong: function () {
+      var note = null;
+      try { note = JSON.parse(window.sessionStorage.getItem(KEY_BLANK)); } catch (e) { note = null; }
+      if (!note || typeof note.id !== 'string' || !note.id || this.lib.has(note.id) || this.lib.isFuture(note.id)) return null;
+      var song = S.createSong({ mode: note.mode === 'free' ? 'free' : 'guided' });
+      song.id = note.id;
+      return song;
     },
 
     /* Another tab changed the saved songs. Never silently lose either version. */
@@ -336,6 +357,7 @@
       if (this.lib.lastKept) UI.toast('"' + this.song.title + '" was also changed in another tab. That version is saved on your Song Shelf as "' + this.lib.lastKept.title + '".', 'warn');
       if (ok) {
         this.songWasStored = true;
+        this.keepBlank(null);
         this.profile.currentSongId = this.song.id;
         this.lib.saveProfile(this.profile);
       }
@@ -488,6 +510,7 @@
       // Songs with a starting idea (a spark) and any storage trouble keep the old save-at-once path.
       var lib = this.lib, wait = !extra && lib.available() && !lib.temporary() && !lib.health().blocked;
       this.dirty = !wait;
+      this.keepBlank(wait ? s : null);
       if (wait) { clearTimeout(this.saveTimer); this.setSaveStatus('saved'); }
       else this.flushSave(true);
       this.checkStamps();
@@ -501,6 +524,7 @@
       var s = this.lib.get(id);
       if (!s) { UI.toast('That song could not be opened.', 'warn'); return false; }
       this.song = s;
+      this.keepBlank(null);
       this.songWasStored = this.lib.seen(id) !== undefined;
       this.dirty = !this.songWasStored || this.lib.isUnsaved(id);
       this.setSaveStatus(this.lib.temporary() ? 'temporary' : this.songWasStored ? 'saved' : 'error');
@@ -514,6 +538,7 @@
     openAnother: function () {
       var rest = this.lib.list();
       this.song = rest.length ? this.lib.get(rest[0].id) : null;
+      this.keepBlank(null);
       this.songWasStored = !!this.song && this.lib.basis(this.song) !== undefined;
       this.dirty = !!this.song && this.lib.isUnsaved(this.song.id);
       this.profile.currentSongId = this.song ? this.song.id : null;
@@ -721,7 +746,7 @@
       UI.clear(bar);
       this.tb = {
         home: h('button', { type: 'button', class: 'tb-btn tb-home', onclick: function () { self.go('house'); }, 'aria-label': 'Go to the house map' }, UI.icon('home'), h('span', { class: 'tb-label' }, 'House')),
-        title: h('span', { class: 'tb-title' }),
+        title: h('button', { type: 'button', class: 'tb-title', 'data-test': 'tb-rename', title: 'Rename this song', onclick: function () { self.renameSong(); } }),
         dots: h('span', { class: 'tb-dots' }),
         // Not a live region: it changes on every keystroke. Save problems are announced by toasts instead.
         save: h('span', { class: 'tb-save' }),
@@ -765,6 +790,7 @@
       bar.hidden = this.view === 'title' || !this.song;
       if (!this.song) return;
       this.tb.title.textContent = this.song.title;
+      this.tb.title.setAttribute('aria-label', this.song.title + ', rename this song');
       UI.clear(this.tb.dots);
       var self = this, n = 0;
       ROOMS.forEach(function (r) {

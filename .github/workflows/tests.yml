@@ -67,3 +67,8 @@ jobs:
         env:
           NODE_OPTIONS: --require ./.github/use-installed-chrome.cjs
         run: node tests/keyboard.e2e.js
+      - name: Browser tests - a new song stays open
+        if: always()
+        env:
+          NODE_OPTIONS: --require ./.github/use-installed-chrome.cjs
+        run: node tests/newsong.e2e.js

@@ -179,7 +179,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .tb-btn .ico { width: 20px; height: 20px; }
 .tb-song { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .tb-brand { font-size: .7rem; text-transform: uppercase; letter-spacing: .08em; font-weight: 800; color: var(--ink-soft); }
-.tb-title { font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tb-title { appearance: none; border: 0; background: none; padding: 0; margin: 0; color: inherit; font: inherit; line-height: 1.3; min-height: 24px; max-width: 100%; align-self: flex-start; text-align: left; cursor: pointer; touch-action: manipulation; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tb-dots { display: inline-flex; gap: 0; margin: 0 0 -4px -3px; }
 .dot-btn { appearance: none; border: 0; background: none; padding: 0; width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; touch-action: manipulation; }
 .dot-btn:disabled { cursor: default; opacity: .45; }
@@ -194,6 +194,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .save-banner { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; padding: 8px 12px; border: 2px solid #9b1c21; border-radius: 12px; background: #ffd9d9; color: #5c1014; }
 .save-banner[hidden] { display: none; }
 .save-banner p { margin: 0; font-size: .9rem; }
+@media (hover: hover) { .tb-title:hover { text-decoration: underline; } }
 @media (max-width: 560px) {
   .tb-label { display: none; }
   .tb-brand { display: none; }

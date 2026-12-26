@@ -8,7 +8,14 @@ browser: music is synthesized with the Web Audio API and songs are saved in the
 browser's local storage on that device.
 
 
-## 1.0.4 (test version, not published)
+## 1.0.5 (test version, not published)
+
+A new song with nothing in it yet is still the open song after a reload. Before, the game went back to an older song without
+saying so, and the next words went into that one (found in a playtest on December 25). The empty song is still not put on the
+shelf; only this tab remembers it. The song's name in the top bar is now a button that renames it, in every room.
+Test: `tests/newsong.e2e.js` (fails on 1.0.4).
+
+## 1.0.4 (published December 25, 2026)
 
 After one visit to the website the game opens without a connection, on a very slow one (after 3 seconds) and while the website is busy.
 `sw.js` keeps the game's own files and nothing else; publish it beside `index.html` (without it the game runs as before). It asks the
