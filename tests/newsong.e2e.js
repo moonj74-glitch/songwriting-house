@@ -37,8 +37,9 @@ const pass = (name) => { n++; console.log('PASS  ' + name); };
   try {
     let { ctx, p, a } = await start();
     await newFree(p); const fresh = await open(p);
+    assert.equal(await p.textContent('.tb-save'), 'New song'); pass('an empty new song is not called saved');
     await p.reload(); await p.waitForTimeout(300);
-    assert.deepEqual(await open(p), fresh); pass('after a reload the new empty song is still open, in Free Write');
+    assert.deepEqual(await open(p), fresh); assert.equal(await p.textContent('.tb-save'), 'New song'); pass('after a reload the new empty song is still open, in Free Write');
     assert.deepEqual((await songs(p)).map((s) => s.id), [a]); pass('it is still not on the shelf while it is empty');
     await writeSecondLine(p, 'a brand new line');
     let all = await songs(p);
@@ -58,6 +59,16 @@ const pass = (name) => { n++; console.log('PASS  ' + name); };
     assert.equal((await open(p)).id, a); pass('a damaged note is ignored');
     await p.evaluate((id) => sessionStorage.setItem('swh.blank', JSON.stringify({ id, mode: 'free' })), a); await p.reload(); await p.waitForTimeout(400);
     assert.equal(await p.evaluate(() => SWH.App.song.lyrics.verse1.join('|')), 'one|two|three|four'); pass('a note never replaces a song that is on the shelf');
+    await ctx.close();
+
+    ({ ctx, p, a } = await start());
+    await newFree(p); await p.evaluate(() => SWH.App.go('room/lyrics')); const first = p.locator('#main input:visible, #main textarea:visible').nth(1);
+    const soon = await first.evaluate((el) => new Promise((done) => {
+      el.value = 'first words'; el.dispatchEvent(new Event('input', { bubbles: true }));
+      setTimeout(() => done(localStorage.getItem('swh.songs.v1').includes('first words')), 60);
+    }));
+    assert.equal(soon, true); assert.equal(await p.textContent('.tb-save'), 'Saved');
+    assert.equal((await songs(p)).find((s) => s.id === a).v1, 'one|two|three|four'); pass('the first words of a new song are on the device at once');
     await ctx.close();
 
     ({ ctx, p, a } = await start());

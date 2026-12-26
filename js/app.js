@@ -64,6 +64,7 @@
         if (self.draftRejected() || self.lib.hasUnsaved()) { e.preventDefault(); e.returnValue = ''; }
       });
       this.buildTopbar();
+      if (blank) this.setSaveStatus('empty');
       this.route();
       if (!this.lib.available() || this.lib.temporary()) {
         this.setSaveStatus(this.lib.temporary() ? 'temporary' : 'error');
@@ -348,7 +349,8 @@
       this.dirty = true;
       this.setSaveStatus('saving');
       clearTimeout(this.saveTimer);
-      this.saveTimer = setTimeout(function () { self.flushSave(); }, 450);
+      // The first words of a new song are saved at once: until then nothing of it is on this device.
+      this.saveTimer = setTimeout(function () { self.flushSave(); }, this.songWasStored ? 450 : 0);
     },
     flushSave: function (force) {
       if (!this.song || (!this.dirty && !force)) return true;
@@ -511,7 +513,7 @@
       var lib = this.lib, wait = !extra && lib.available() && !lib.temporary() && !lib.health().blocked;
       this.dirty = !wait;
       this.keepBlank(wait ? s : null);
-      if (wait) { clearTimeout(this.saveTimer); this.setSaveStatus('saved'); }
+      if (wait) { clearTimeout(this.saveTimer); this.setSaveStatus('empty'); }
       else this.flushSave(true);
       this.checkStamps();
       UI.toast((s.mode === 'free' ? 'New Free Write song started.' : 'New song started.') + ' Your other songs are safe on the shelf.');
@@ -810,7 +812,7 @@
       if (!this.tb) return;
       this.tb.save.className = 'tb-save tb-save--' + state;
       this.tb.save.textContent = state === 'saving' ? 'Saving…' : state === 'saved' ? 'Saved' :
-        state === 'temporary' ? 'In this tab only' : state === 'deleted' ? 'Deleted in another tab' : 'Not saved';
+        state === 'empty' ? 'New song' : state === 'temporary' ? 'In this tab only' : state === 'deleted' ? 'Deleted in another tab' : 'Not saved';
       this.updateSaveBanner(state);
     },
 

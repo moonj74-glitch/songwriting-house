@@ -188,7 +188,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .dot.on { background: var(--teal); }
 .dot.here { box-shadow: 0 0 0 2px var(--gold); }
 .tb-save { font-size: .78rem; font-weight: 800; padding: 3px 8px; border-radius: 999px; white-space: nowrap; }
-.tb-save--saving { background: #fff1c9; }
+.tb-save--saving, .tb-save--empty { background: #fff1c9; }
 .tb-save--saved { background: #d6f5e9; color: #0d5c53; }
 .tb-save--error { background: #ffd9d9; color: #9b1c21; }
 .save-banner { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; padding: 8px 12px; border: 2px solid #9b1c21; border-radius: 12px; background: #ffd9d9; color: #5c1014; }

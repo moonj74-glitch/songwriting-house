@@ -200,7 +200,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .dot.on { background: var(--teal); }
 .dot.here { box-shadow: 0 0 0 2px var(--gold); }
 .tb-save { font-size: .78rem; font-weight: 800; padding: 3px 8px; border-radius: 999px; white-space: nowrap; }
-.tb-save--saving { background: #fff1c9; }
+.tb-save--saving, .tb-save--empty { background: #fff1c9; }
 .tb-save--saved { background: #d6f5e9; color: #0d5c53; }
 .tb-save--error { background: #ffd9d9; color: #9b1c21; }
 .save-banner { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; padding: 8px 12px; border: 2px solid #9b1c21; border-radius: 12px; background: #ffd9d9; color: #5c1014; }
@@ -6767,6 +6767,7 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
         if (self.draftRejected() || self.lib.hasUnsaved()) { e.preventDefault(); e.returnValue = ''; }
       });
       this.buildTopbar();
+      if (blank) this.setSaveStatus('empty');
       this.route();
       if (!this.lib.available() || this.lib.temporary()) {
         this.setSaveStatus(this.lib.temporary() ? 'temporary' : 'error');
@@ -7051,7 +7052,8 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
       this.dirty = true;
       this.setSaveStatus('saving');
       clearTimeout(this.saveTimer);
-      this.saveTimer = setTimeout(function () { self.flushSave(); }, 450);
+      // The first words of a new song are saved at once: until then nothing of it is on this device.
+      this.saveTimer = setTimeout(function () { self.flushSave(); }, this.songWasStored ? 450 : 0);
     },
     flushSave: function (force) {
       if (!this.song || (!this.dirty && !force)) return true;
@@ -7214,7 +7216,7 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
       var lib = this.lib, wait = !extra && lib.available() && !lib.temporary() && !lib.health().blocked;
       this.dirty = !wait;
       this.keepBlank(wait ? s : null);
-      if (wait) { clearTimeout(this.saveTimer); this.setSaveStatus('saved'); }
+      if (wait) { clearTimeout(this.saveTimer); this.setSaveStatus('empty'); }
       else this.flushSave(true);
       this.checkStamps();
       UI.toast((s.mode === 'free' ? 'New Free Write song started.' : 'New song started.') + ' Your other songs are safe on the shelf.');
@@ -7513,7 +7515,7 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
       if (!this.tb) return;
       this.tb.save.className = 'tb-save tb-save--' + state;
       this.tb.save.textContent = state === 'saving' ? 'Saving…' : state === 'saved' ? 'Saved' :
-        state === 'temporary' ? 'In this tab only' : state === 'deleted' ? 'Deleted in another tab' : 'Not saved';
+        state === 'empty' ? 'New song' : state === 'temporary' ? 'In this tab only' : state === 'deleted' ? 'Deleted in another tab' : 'Not saved';
       this.updateSaveBanner(state);
     },
 
