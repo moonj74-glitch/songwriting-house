@@ -319,10 +319,30 @@ test('persistence-status wording is truthful (scrap move, backup request)', () =
   const lyrics = fs.readFileSync(path.join(__dirname, '..', 'js', 'room-lyrics.js'), 'utf8');
   assert.ok(!lyrics.includes('Saved to scrap paper'), 'scrap move must not claim Saved before the save');
   assert.ok(/unsaved until the next save/.test(lyrics), 'scrap move says unsaved');
+  assert.ok(!/nothing is lost/.test(lyrics), 'no unconditional assurance while the scrap is unsaved');
+  assert.ok(/download a backup/.test(lyrics), 'scrap move points at the backup when saving fails');
   const studio = fs.readFileSync(path.join(__dirname, '..', 'js', 'room-studio.js'), 'utf8');
   assert.ok(!studio.includes('Backup file created'), 'studio must not claim the file exists before delivery');
   assert.ok(/download requested/.test(studio) && /copy it into a file/.test(studio), 'truthful requested/copy-available wording');
   const app = fs.readFileSync(path.join(__dirname, '..', 'js', 'app.js'), 'utf8');
   assert.ok(!app.includes('bannerBackupAt'), 'banner must not hide on a mere download request');
   assert.ok(/banner-dismiss/.test(app), 'banner stays until user-verified or saved');
+});
+
+test('focused 30-scrap full song with a refused edit: dual-branch export and blank restore both keep all scraps', () => {
+  const { mem, id, a, b } = pair();
+  b.save(say(b.get(id), 'remote branch'), true);
+  const st = refusing(mem); st.full = true;
+  const c = S.makeLibrary(st); c.reload();
+  const open = c.get(id);
+  open.scraps = Array.from({ length: 30 }, (_, i) => 'scrap ' + i); // full scrap paper
+  assert.equal(c.save(say(open, 'local branch'), true), false, 'write refused (full)');
+  const out = JSON.parse(S.exportSongs(c.allForExport())).songs;
+  assert.deepEqual(out.map((s) => s.lyrics.verse1[0]).sort(), ['local branch', 'remote branch']);
+  const local = out.find((s) => s.lyrics.verse1[0] === 'local branch');
+  assert.equal(local.scraps.length, 30, 'full scraps survive export');
+  const blank = S.makeLibrary(S.memoryStorage());
+  S.importText(S.exportSongs(c.allForExport())).songs.forEach((s) => blank.importSong(s));
+  const restored = blank.list().find((s) => s.lyrics.verse1[0] === 'local branch');
+  assert.equal(restored.scraps.length, 30, 'full scraps survive blank-shelf restore');
 });
