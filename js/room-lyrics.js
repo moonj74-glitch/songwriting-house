@@ -186,7 +186,7 @@
       if (song().scraps.length >= SCRAPS_MAX) { UI.toast('The scrap paper is full (' + SCRAPS_MAX + '). Use or throw away a scrap first.', 'warn'); return; }
       typing = null;
       app.commit(function (x) { x.scraps.unshift(text); x.lyrics[sec.key][i] = ''; }, { undo: 'Move line to scrap paper' });
-      guide.say('Saved to scrap paper. Nothing is lost. Try a fresh version of that line.');
+      guide.say('Moved to scrap paper. It is unsaved until the next save goes through — nothing is lost.');
       renderWrite(); renderScraps(); afterChange();
     } }, 'Scrap');
     var row = h('div', { class: 'line-row' + (state.rhythmOpen === i ? ' open' : '') },

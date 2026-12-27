@@ -494,10 +494,33 @@
       damaged: function () { return safeMap(damaged); },
       /* Everything on the shelf, unsaved edits included. An edit of a song that a newer version now owns gets its own id. */
       allForExport: function () {
-        return this.list().map(function (song) {
+        var out = this.list().map(function (song) {
           if (!own(future, song.id)) return song;
           return Object.assign({}, song, { id: unsaved[song.id].exportId });
         }).concat(this.futureList().map(function (entry) { return entry.raw; }));
+        /* A refused edit exists only in this tab, but the committed record for the same id may
+           still be on disk with different content. Both branches are recoverable: export the stored
+           record too, under a stable id of its own, so reimport never overwrites either version.
+           Deleted/future/damaged stored records are not resurrected here (damaged/future are
+           already exported as-is). */
+        var storedMap = readSafely(KEY_SONGS), used = {};
+        out.forEach(function (s) { used[s.id] = true; });
+        this.exportExcluded = 0;
+        Object.keys(unsaved).forEach(function (id) {
+          if (!storedMap) { this.exportExcluded++; return; }
+          if (!own(storedMap, id)) return;
+          var raw = storedMap[id];
+          if (futureSong(raw) || damagedRecord(raw)) return;
+          if (revisionOf(raw) === revisionOf(unsaved[id].song)) return; // same content, no second branch
+          var copy = cloneSong(normalizeSong(raw, id));
+          if (!copy) return;
+          copy.id = 'sx' + fingerprint(raw).replace('-', ''); // the same in every tab
+          while (used[copy.id]) copy.id += 'x';
+          used[copy.id] = true;
+          copy.title = withSuffix(str(raw.title, 80).trim(), ' (saved on this device)');
+          out.push(carryUnknown(copy, raw));
+        }, this);
+        return out;
       },
       /*
        * Returns true only when the song is stored. Otherwise the edit stays on the shelf as unsaved

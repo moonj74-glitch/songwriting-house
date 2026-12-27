@@ -271,3 +271,58 @@ for (const [tabs, runs] of [[2, +process.env.RUNS || 250], [3, (+process.env.RUN
     assert.deepEqual(Object.keys(br.disk).filter((k) => k.startsWith(S.NOTE_PREFIX)), [], 'notes left, seed ' + seed);
   }
 });
+
+/* ---------- PRG-VIBE-20261227-03: dual-branch recovery export, truthful status wording ---------- */
+test('a refused local edit and the distinct committed version both reach the backup, under stable distinct ids', () => {
+  const { mem, id, a, b } = pair();
+  const open = a.get(id);
+  b.save(say(b.get(id), 'remote committed edit'), true); // committed on disk, distinct from local
+  const st = refusing(mem); st.full = true;
+  const c = S.makeLibrary(st); c.reload();
+  assert.equal(c.save(say(c.get(id), 'local unsaved edit'), true), false, 'write refused (full)');
+  assert.equal(c.problem(id), 'full');
+  const out1 = JSON.parse(S.exportSongs(c.allForExport())).songs;
+  const out2 = JSON.parse(S.exportSongs(c.allForExport())).songs; // stable identity across exports
+  const ids = out1.map((s) => s.id);
+  assert.equal(new Set(ids).size, ids.length, 'no colliding ids');
+  assert.deepEqual(out1.map((s) => [s.id, s.lyrics.verse1[0]]), out2.map((s) => [s.id, s.lyrics.verse1[0]]), 'stable');
+  const texts = out1.map((s) => s.lyrics.verse1[0]).sort();
+  assert.deepEqual(texts, ['local unsaved edit', 'remote committed edit'], 'both branches exported');
+  assert.ok(out1.some((s) => s.id !== id && /saved on this device/.test(s.title)), 'remote branch has its own id and label');
+  // Reimport onto a blank shelf restores both versions; neither overwrites the other.
+  const blank = S.makeLibrary(S.memoryStorage());
+  const back = S.importText(S.exportSongs(c.allForExport()));
+  assert.equal(back.songs.length, 2);
+  back.songs.forEach((s) => assert.notEqual(blank.importSong(s), false));
+  assert.deepEqual(blank.list().map((s) => s.lyrics.verse1[0]).sort(), ['local unsaved edit', 'remote committed edit']);
+});
+test('when the stored record cannot be read, the export says what is excluded instead of claiming completeness', () => {
+  const mem = S.memoryStorage();
+  const first = S.makeLibrary(mem);
+  first.save(say(S.createSong({ title: 'X' }), 'committed'));
+  const id = first.list()[0].id;
+  // storage now refuses reads of the songs key and refuses all writes
+  const st = wrap(mem, {
+    getItem: (k) => { if (k === K) throw new Error('unreadable'); return mem.getItem(k); },
+    setItem(k, v) { throw new Error('QuotaExceededError'); },
+  });
+  const a = S.makeLibrary(st);
+  const open = a.get(id) || first.get(id);
+  assert.equal(a.save(say(S.cloneSong(open), 'local only'), true), false, 'write refused');
+  assert.equal(a.hasUnsaved(), true);
+  const out = JSON.parse(S.exportSongs(a.allForExport())).songs;
+  assert.ok(out.some((s) => s.lyrics.verse1[0] === 'local only'), 'local branch still exported');
+  assert.ok(a.exportExcluded >= 1, 'unreadable stored record is reported as excluded, not claimed complete');
+});
+test('persistence-status wording is truthful (scrap move, backup request)', () => {
+  const fs = require('node:fs'), path = require('node:path');
+  const lyrics = fs.readFileSync(path.join(__dirname, '..', 'js', 'room-lyrics.js'), 'utf8');
+  assert.ok(!lyrics.includes('Saved to scrap paper'), 'scrap move must not claim Saved before the save');
+  assert.ok(/unsaved until the next save/.test(lyrics), 'scrap move says unsaved');
+  const studio = fs.readFileSync(path.join(__dirname, '..', 'js', 'room-studio.js'), 'utf8');
+  assert.ok(!studio.includes('Backup file created'), 'studio must not claim the file exists before delivery');
+  assert.ok(/download requested/.test(studio) && /copy it into a file/.test(studio), 'truthful requested/copy-available wording');
+  const app = fs.readFileSync(path.join(__dirname, '..', 'js', 'app.js'), 'utf8');
+  assert.ok(!app.includes('bannerBackupAt'), 'banner must not hide on a mere download request');
+  assert.ok(/banner-dismiss/.test(app), 'banner stays until user-verified or saved');
+});

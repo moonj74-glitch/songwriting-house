@@ -2444,10 +2444,33 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
       damaged: function () { return safeMap(damaged); },
       /* Everything on the shelf, unsaved edits included. An edit of a song that a newer version now owns gets its own id. */
       allForExport: function () {
-        return this.list().map(function (song) {
+        var out = this.list().map(function (song) {
           if (!own(future, song.id)) return song;
           return Object.assign({}, song, { id: unsaved[song.id].exportId });
         }).concat(this.futureList().map(function (entry) { return entry.raw; }));
+        /* A refused edit exists only in this tab, but the committed record for the same id may
+           still be on disk with different content. Both branches are recoverable: export the stored
+           record too, under a stable id of its own, so reimport never overwrites either version.
+           Deleted/future/damaged stored records are not resurrected here (damaged/future are
+           already exported as-is). */
+        var storedMap = readSafely(KEY_SONGS), used = {};
+        out.forEach(function (s) { used[s.id] = true; });
+        this.exportExcluded = 0;
+        Object.keys(unsaved).forEach(function (id) {
+          if (!storedMap) { this.exportExcluded++; return; }
+          if (!own(storedMap, id)) return;
+          var raw = storedMap[id];
+          if (futureSong(raw) || damagedRecord(raw)) return;
+          if (revisionOf(raw) === revisionOf(unsaved[id].song)) return; // same content, no second branch
+          var copy = cloneSong(normalizeSong(raw, id));
+          if (!copy) return;
+          copy.id = 'sx' + fingerprint(raw).replace('-', ''); // the same in every tab
+          while (used[copy.id]) copy.id += 'x';
+          used[copy.id] = true;
+          copy.title = withSuffix(str(raw.title, 80).trim(), ' (saved on this device)');
+          out.push(carryUnknown(copy, raw));
+        }, this);
+        return out;
       },
       /*
        * Returns true only when the song is stored. Otherwise the edit stays on the shelf as unsaved
@@ -4628,7 +4651,7 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
       if (song().scraps.length >= SCRAPS_MAX) { UI.toast('The scrap paper is full (' + SCRAPS_MAX + '). Use or throw away a scrap first.', 'warn'); return; }
       typing = null;
       app.commit(function (x) { x.scraps.unshift(text); x.lyrics[sec.key][i] = ''; }, { undo: 'Move line to scrap paper' });
-      guide.say('Saved to scrap paper. Nothing is lost. Try a fresh version of that line.');
+      guide.say('Moved to scrap paper. It is unsaved until the next save goes through — nothing is lost.');
       renderWrite(); renderScraps(); afterChange();
     } }, 'Scrap');
     var row = h('div', { class: 'line-row' + (state.rhythmOpen === i ? ' open' : '') },
@@ -6670,7 +6693,8 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
       h('button', { type: 'button', class: 'btn', 'data-test': 'export-json', onclick: function () {
         app.flushSave(true);
         UI.downloadText(S.safeFileStem(song().title) + ' backup.json', S.exportSongs([song()]));
-        if (!SWH.NO_DOWNLOADS) UI.toast('Backup file created. You can import it from the Song Shelf.');
+        if (SWH.NO_DOWNLOADS) UI.toast('Backup text is shown above — copy it into a file to keep it.');
+        else UI.toast('Backup download requested. Once your browser has saved the file, you can import it from the Song Shelf.');
       } }, SWH.NO_DOWNLOADS ? 'Copy backup (.json)' : 'Download backup (.json)'),
       h('button', { type: 'button', class: 'btn', 'data-test': 'export-txt', onclick: function () {
         UI.downloadText(S.safeFileStem(song().title) + ' lyric sheet.txt', S.songToText(song()), 'text/plain');
@@ -7507,10 +7531,11 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
     updateSaveBanner: function (state) {
       var el = this.tb && this.tb.banner, self = this;
       if (!el || state === 'saving') return; // keep it steady while typing; the next result decides
-      // A backup hides it only until the song changes again.
-      var backedUp = this.song && this.bannerBackupAt && this.song.updatedAt <= this.bannerBackupAt;
-      var show = (state === 'error' || state === 'deleted') && !!this.song && !backedUp;
-      if (state !== 'error' && state !== 'deleted') this.bannerBackupAt = 0;
+      // The reminder stays until the save actually goes through (state saved) or the player says
+      // they have the backup (Got it). Requesting a download alone never hides it.
+      var dismissed = !!this.song && !!this.bannerDismissedAt && this.song.updatedAt <= this.bannerDismissedAt;
+      var show = (state === 'error' || state === 'deleted') && !!this.song && !dismissed;
+      if (state !== 'error' && state !== 'deleted') this.bannerDismissedAt = 0;
       if (!show) { el.hidden = true; UI.clear(el); el.removeAttribute('data-state'); return; }
       if (!el.hidden && el.getAttribute('data-state') === state) return;
       UI.clear(el);
@@ -7520,9 +7545,12 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
       el.appendChild(h('button', { type: 'button', class: 'btn btn-small', 'data-test': 'banner-backup', onclick: function () {
         if (!self.song) return;
         UI.downloadText(S.safeFileStem(self.song.title) + ' backup.json', S.exportSongs([self.song]));
-        self.bannerBackupAt = self.song.updatedAt;
-        self.updateSaveBanner(state);
+        UI.toast(SWH.NO_DOWNLOADS ? 'Backup text is shown — copy it into a file to keep it.' : 'Backup download requested. Once your browser has saved the file, you can import it from the Song Shelf.');
       } }, SWH.NO_DOWNLOADS ? 'Copy backup' : 'Download backup'));
+      el.appendChild(h('button', { type: 'button', class: 'btn btn-small btn-ghost', 'data-test': 'banner-dismiss', onclick: function () {
+        if (self.song) self.bannerDismissedAt = self.song.updatedAt;
+        self.updateSaveBanner(state);
+      } }, 'Got it'));
       el.hidden = false;
     },
     updateTopbar: function () {
@@ -8007,7 +8035,12 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
           h('button', { type: 'button', class: 'btn btn-primary', 'data-test': 'shelf-new', onclick: function () { self.promptNewSong(); } }, 'New song'),
           h('label', { class: 'btn', for: 'import-file', tabindex: '0', role: 'button', onkeydown: function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInput.click(); } } }, 'Import backup'),
           fileInput,
-          h('button', { type: 'button', class: 'btn', disabled: !songs.length && !futureSongs.length && !damagedCount, onclick: function () { UI.downloadText('Songwriting House backup.json', S.exportSongs(self.lib.allForExport(), self.lib.damaged())); } }, 'Download all songs'),
+          h('button', { type: 'button', class: 'btn', disabled: !songs.length && !futureSongs.length && !damagedCount, onclick: function () {
+            UI.downloadText('Songwriting House backup.json', S.exportSongs(self.lib.allForExport(), self.lib.damaged()));
+            var ex = self.lib.exportExcluded || 0;
+            if (ex) UI.toast(ex + ' saved version(s) still on this device could not be read and are NOT in this backup file.', 'warn');
+            else if (self.lib.hasUnsaved()) UI.toast('Backup download requested. Unsaved edits are included; the saved versions on this device are included too.');
+          } }, 'Download all songs'),
           h('button', { type: 'button', class: 'btn btn-ghost', onclick: function () { self.go('house'); } }, 'Back to the house')),
         search, list));
     },
