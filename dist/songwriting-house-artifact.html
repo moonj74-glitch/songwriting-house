@@ -6757,7 +6757,7 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
 (function () {
   'use strict';
   var SWH = window.SWH, M = SWH.Music, S = SWH.Store, A = SWH.Audio, UI = SWH.UI, h = UI.h;
-  var VERSION = '1.0.8';
+  var VERSION = '1.0.9';
   var KEY_BLANK = 'swh.blank'; // sessionStorage: the new, still empty song open in this tab
   var UNDO_PART = { lyrics: 'lyrics', melody: 'melody', chords: 'chords', structure: 'arrangement' };
   // Song fields each undo part restores. Lyric undo also restores scrap paper, so a line moved to scraps comes back once.
@@ -8031,7 +8031,7 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
             UI.downloadText('Songwriting House backup.json', S.exportSongs(self.lib.allForExport(), self.lib.damaged()));
             var ex = self.lib.exportExcluded || 0;
             if (ex) UI.toast(ex + ' saved version(s) still on this device could not be read and are NOT in this backup file.', 'warn');
-            else if (self.lib.hasUnsaved()) UI.toast('Backup download requested. Unsaved edits are included; the saved versions on this device are included too.');
+            // Nothing more is said when all is in the file: a message here would hold back the answer to the next press (1.0.9).
           } }, 'Download all songs'),
           h('button', { type: 'button', class: 'btn btn-ghost', onclick: function () { self.go('house'); } }, 'Back to the house')),
         search, list));

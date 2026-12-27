@@ -8,6 +8,14 @@ browser: music is synthesized with the Web Audio API and songs are saved in the
 browser's local storage on that device.
 
 
+## 1.0.9 (test version)
+
+Backups and unsaved words, from Perplexity's review of 1.0.8 on December 27, 2026. Built by Vibe Code (2ed11a4); the last point by Claude, Opus 5.6 (claude-opus-5-6). The save format is unchanged.
+- "Download all songs" holds both versions of a song when this tab's words could not be saved and another version is on the device.
+- The "not saved" notice stays until a save works or the player presses "Got it"; asking for a backup no longer hides it.
+- The scrap paper no longer says that nothing is lost before the save has worked.
+- After "Download all songs" the answer to the next press shows at once. A new message had held it back for more than five seconds, and it named saved versions that were not always there. (`tests/tabs.e2e.js` fails on 2ed11a4.)
+
 ## 1.0.8 (test version, not published)
 
 Six wordings that were not quite true, found by the fact check of December 26, 2026 (Claude, Opus 5.6, claude-opus-5-6). Only words change.
