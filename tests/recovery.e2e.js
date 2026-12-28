@@ -210,7 +210,7 @@ async function kill(wait = 0) {
   }, 'temp');
   await check('the pending copy never takes the room the song needs', async p => {
     const r = await p.evaluate(() => {
-      const real = Storage.prototype.setItem;
+      const real = window.__real = Storage.prototype.setItem;
       const size = (but) => Object.keys(localStorage).filter(k => k !== but).reduce((n, k) => n + k.length + localStorage[k].length, 0);
       const limit = size() + 600; // room for the longer line, not for a second copy of the song beside it
       Storage.prototype.setItem = function (k, v) { if (size(k) + k.length + v.length > limit) throw new DOMException('full', 'QuotaExceededError'); real.call(this, k, v); };
@@ -225,6 +225,12 @@ async function kill(wait = 0) {
       SWH.App.commit(x => { x.lyrics.verse1[0] = 'Second line'; }); const ok = SWH.App.flushSave(); return { ok, line: JSON.parse(localStorage['swh.songs.v1']).testA.lyrics.verse1[0] };
     });
     assert.deepEqual(s, { ok: true, line: 'Second line' });
+    const q = await p.evaluate(() => { // an open Quick Start draft steps aside too, and comes back
+      Storage.prototype.setItem = window.__real; const j = SWH.App.journal; j.save('quick:x', SWH.App.song, { words: 'draft' });
+      const n = () => Object.keys(localStorage).filter(k => k.startsWith('swh.pending') && localStorage[k].includes('draft')).length;
+      const before = n(), back = j.stepAside(), aside = n(); back(true); return [before, aside, n()];
+    });
+    assert.deepEqual(q, [1, 0, 1]);
   });
   await check('safe and saved are said only when they are true', async p => {
     const said = () => p.evaluate(() => {

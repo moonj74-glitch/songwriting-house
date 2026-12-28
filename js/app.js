@@ -369,7 +369,7 @@
       var ok = this.lib.save(this.song, this.songWasStored);
       if (!ok && !this.lib.lastSaveError) { // no room: the pending copy gives up its own
         var putBack = this.journal.stepAside();
-        if (putBack) { ok = this.lib.save(this.song, this.songWasStored); if (!ok) putBack(); }
+        if (putBack) { ok = this.lib.save(this.song, this.songWasStored); putBack(ok); }
       }
       if (this.lib.lastKept) UI.toast('"' + this.song.title + '" was also changed in another tab. That version is saved on your Song Shelf as "' + this.lib.lastKept.title + '".', 'warn');
       if (ok) {
