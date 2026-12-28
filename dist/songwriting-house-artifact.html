@@ -2351,9 +2351,10 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
           told[n.print] = true;
           done.revived.push(str(edits[0].raw && edits[0].raw.title, 80) || 'Untitled Song');
         });
-        // A newer version's record keeps its place. Otherwise what is stored stays, unless a note came after it.
+        // During a crossing, independent readers can see different shelf winners.
+        // Choose by the common note order, never by that transient winner.
         var first = edits.filter(function (n) { return futureSong(n.raw); })[0] ||
-          edits.filter(function (n) { return n.print === stored; })[0] || (older ? edits[0] : null);
+          (older || edits.some(function (n) { return n.print === stored; }) ? edits[0] : null);
         var beside = edits.filter(function (n) { return n !== first; }).map(function (n) { return n.raw; });
         if (first && first.print !== stored) {
           if (!older && !edits.some(function (n) { return n.print === stored; })) beside.push(map[id]);
@@ -2413,13 +2414,13 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
     function freshId(map) { var id; do { id = uid(); } while (own(map, id) || unsaved[id]); return id; }
     /* Keep a record this save would otherwise replace, as its own song. */
     function keepBeside(map, raw, suffix) {
-      var id = freshId(map);
+      // Two stale writers preserving the same displaced revision must agree
+      // on both identity and contents, just as fold() does.
+      var id = 'sx' + fingerprint(raw).replace('-', '');
+      if (own(map, id) || unsaved[id]) id = freshId(map);
       if (damagedRecord(raw)) { map[id] = raw; return null; }
-      var kept = duplicateSong(normalizeSong(raw, id));
-      kept.id = id;
-      kept.title = withSuffix(str(raw.title, 80).trim(), suffix);
-      map[id] = carryUnknown(kept, raw);
-      return kept;
+      map[id] = Object.assign({}, raw, { id: id, title: withSuffix(str(raw.title, 80), suffix) });
+      return normalizeSong(map[id], id);
     }
 
     var lib = {
@@ -3903,6 +3904,7 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
     var closed = false;
     function close(result) {
       if (closed) return;
+      if (opts.beforeClose && !opts.beforeClose()) return;
       closed = true;
       overlay.remove();
       trap.release();
@@ -6800,10 +6802,36 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
     function failed() { mirrorFailed = true; queued = []; }
     function scan(done) {
       var found = Object.create(null), sent = false;
+      // A real owner disappears when its document closes, even on a crash.
+      var locks, channel, present = new Set();
+      try {
+        locks = navigator.locks;
+        if (locks) locks.request(prefix + owner, function () {
+          return new Promise(function () {});
+        }).catch(function () {});
+      } catch (e) { locks = null; }
+      if (!locks) try {
+        channel = new BroadcastChannel(prefix);
+        channel.onmessage = function (e) {
+          if (e.data === '?') channel.postMessage(prefix + owner);
+          else present.add(e.data);
+        };
+      } catch (e) { channel = null; }
+      var offer = done;
+      done = function (records) {
+        function finish() { offer(records.filter(function (r) { return !present.has(prefix + r.owner); })); }
+        if (!records.length) return finish();
+        if (channel) { channel.postMessage('?'); setTimeout(finish, 120); return; }
+        if (!locks) return finish();
+        locks.query().then(function (state) {
+          state.held.forEach(function (lock) { present.add(lock.name); });
+          finish();
+        }, finish);
+      };
       function send() {
         if (sent) return;
         sent = true;
-        done(Object.values(found).filter(function (r) {
+        var valid = Object.values(found).filter(function (r) {
           var q = r && r.quick;
           if (q && (!Number.isInteger(q.step) || q.step < 0 || q.step > 5 ||
               !Array.isArray(q.recipes) || !Number.isFinite(q.seed) ||
@@ -6812,7 +6840,16 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
           return r && typeof r.key === 'string' && r.key.startsWith(prefix) &&
             r.owner !== owner && r.song && r.song.schema === S.SCHEMA &&
             typeof r.song.id === 'string' && r.song.lyrics;
-        }));
+        });
+        // Only suppress a validated predecessor from this very writer and slot.
+        var stale = new Set();
+        valid.forEach(function (r) {
+          var prev = found[r.previous];
+          if (prev && prev !== r && valid.includes(prev) && prev.owner === r.owner &&
+              prev.song.id === r.song.id && !!prev.quick === !!r.quick) stale.add(prev.key);
+        });
+        stale.forEach(drop);
+        done(valid.filter(function (r) { return !stale.has(r.key); }));
       }
       if (!storage) { failed(); send(); return; }
       try {
@@ -6830,6 +6867,13 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
           var read = db.transaction('pending').objectStore('pending').getAll();
           read.onsuccess = function () {
             read.result.forEach(function (r) { if (r && !found[r.key]) found[r.key] = r; });
+            // Only sweep abandoned receipts after a successful database read.
+            try {
+              Object.keys(storage).forEach(function (k) {
+                if (k.startsWith(receipt(prefix)) && !found[k.slice(receipt('').length)] &&
+                    Number(storage.getItem(k)) < Date.now() - 60000) storage.removeItem(k);
+              });
+            } catch (e) {}
             send();
           };
           read.onerror = send;
@@ -6837,23 +6881,27 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
         };
       } catch (e) { failed(); send(); }
     }
+    function receipt(key) { return 'swh.flushed.' + key; }
     function drop(key) {
       try { storage.removeItem(key); } catch (e) {}
       mirror(null, key);
+      try { if (storage.getItem(receipt(key))) storage.removeItem(receipt(key)); } catch (e) {}
     }
     function save(slot, song, quick) {
       if (!storage) return false;
       var prev = slots[slot], key = prefix + owner + '.' + S.uid();
-      var text = JSON.stringify({ key: key, owner: owner, song: song, quick: quick });
+      var text = JSON.stringify({ key: key, owner: owner, song: song, quick: quick, previous: prev && prev.key });
       var r = JSON.parse(text);
-      mirror(r, prev && prev.key);
-      if (kept[slot]) { mirror(null, kept[slot]); delete kept[slot]; }
+      // A page can close between any two calls. Checkpoint synchronously first.
       try {
         storage.setItem(key, text);
         if (storage.getItem(key) !== text) throw Error('refused');
       } catch (e) {
         slots[slot] = { key: key, old: prev && (prev.old || prev.key) };
         return false;
+      } finally {
+        mirror(r, (prev && prev.key) || kept[slot]);
+        delete kept[slot];
       }
       if (prev) {
         try { storage.removeItem(prev.key); if (prev.old) storage.removeItem(prev.old); } catch (e) {}
@@ -6865,18 +6913,29 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
       var r = slots[slot];
       if (song && r && r.song && song !== SWH.App.song &&
           JSON.stringify(S.cloneSong(song)) !== JSON.stringify(S.cloneSong(r.song))) return;
-      if (r) { drop(r.key); if (r.old) drop(r.old); delete slots[slot]; }
-      if (kept[slot]) { mirror(null, kept[slot]); delete kept[slot]; }
-      if (!song) return;
+      var prior = r ? r.key : kept[slot];
+      if (r) { if (r.old) drop(r.old); delete slots[slot]; }
+      if (!song) { if (prior) drop(prior); delete kept[slot]; return; }
       // "Saved" comes seconds before the browser has localStorage on the disk: the second copy holds what was saved that long.
       var key = kept[slot] = prefix + owner + '.' + S.uid();
-      mirror(JSON.parse(JSON.stringify({ key: key, owner: owner, song: song })));
-      setTimeout(function () { if (kept[slot] === key) { mirror(null, key); delete kept[slot]; } }, 30000);
+      var until = Date.now() + 30000;
+      // Replace the draft in one transaction, never delete it before the put.
+      mirror({ key: key, owner: owner, song: S.cloneSong(song), until: until }, prior);
+      if (r) try { storage.removeItem(r.key); } catch (e) {}
+      // Ordered after the shelf in localStorage. If it survives a restart, this
+      // save arrived too, even when another tab subsequently changed or removed it.
+      if (!mirrorFailed) try { storage.setItem(receipt(key), String(until)); } catch (e) {}
+      setTimeout(function () {
+        if (kept[slot] === key) { drop(key); delete kept[slot]; }
+        else try { storage.removeItem(receipt(key)); } catch (e) {}
+      }, 30000);
     }
     // The copy in localStorage must never take the room the song itself needs. It steps aside (the one in IndexedDB stays);
     // when that did not help, the function handed back puts it in its place again.
-    function stepAside() {
-      var texts = Object.keys(slots).map(function (s) { return slots[s].key; }).map(function (k) {
+    function stepAside(slot) {
+      var r = slots[slot];
+      if (!r) return null;
+      var texts = (r.old ? [r.key, r.old] : [r.key]).map(function (k) {
         var t = null; try { t = storage.getItem(k); if (t !== null) storage.removeItem(k); } catch (e) {}
         return [k, t];
       }).filter(function (x) { return x[1] !== null; });
@@ -6891,8 +6950,13 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
       if (!records.length) return;
       if (document.querySelector('[aria-modal=true]')) { setTimeout(next, 300); return; }
       var r = records.shift(), s = S.cloneSong(r.song), old = app.lib.peek(s.id);
-      if (!r.quick && old && JSON.stringify(old) === JSON.stringify(s)) {
-        app.journal.drop(r.key); next(); return;
+      var arrived = false;
+      try { arrived = r.until && localStorage.getItem('swh.flushed.' + r.key) === String(r.until); } catch (e) {}
+      if (!r.quick && (arrived || (old && JSON.stringify(old) === JSON.stringify(s)))) {
+        // Another tab opening must not shorten the original 30-second grace.
+        if (r.until > Date.now()) setTimeout(function () { app.journal.drop(r.key); }, r.until - Date.now());
+        else app.journal.drop(r.key);
+        next(); return;
       }
       UI.modal({
         title: r.quick ? 'Resume Quick Start?' : 'Recover unfinished work?',
@@ -7338,7 +7402,7 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
       clearTimeout(this.saveTimer);
       var ok = this.lib.save(this.song, this.songWasStored);
       if (!ok && !this.lib.lastSaveError) { // no room: the pending copy gives up its own
-        var putBack = this.journal.stepAside();
+        var putBack = this.journal.stepAside('song:' + this.song.id);
         if (putBack) { ok = this.lib.save(this.song, this.songWasStored); if (!ok) putBack(); }
       }
       if (this.lib.lastKept) UI.toast('"' + this.song.title + '" was also changed in another tab. That version is saved on your Song Shelf as "' + this.lib.lastKept.title + '".', 'warn');
@@ -8131,6 +8195,11 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
         else { var on = body.querySelector('.choice.on'); if (on) on.focus(); }
       };
       api = UI.modal({ title: 'A quick first song', character: 'maple', className: 'modal--wide', body: body,
+        beforeClose: function () {
+          if (!self.quickUnsafe) return true;
+          UI.toast('Quick Start is only in this tab. Finish or copy your words before leaving.', 'warn');
+          return false;
+        },
         actions: [{ label: 'Not now', test: 'quick-close' }, { label: 'Discard draft', onClick: function () {
           self.journal.clear(slot); self.quickUnsafe = false;
         } }], onClose: function () { A.stop(); } });
