@@ -175,6 +175,7 @@
     var closed = false;
     function close(result) {
       if (closed) return;
+      if (opts.beforeClose && !opts.beforeClose()) return;
       closed = true;
       overlay.remove();
       trap.release();

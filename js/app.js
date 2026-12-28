@@ -1161,6 +1161,11 @@
         else { var on = body.querySelector('.choice.on'); if (on) on.focus(); }
       };
       api = UI.modal({ title: 'A quick first song', character: 'maple', className: 'modal--wide', body: body,
+        beforeClose: function () {
+          if (!self.quickUnsafe) return true;
+          UI.toast('Quick Start is only in this tab. Finish or copy your words before leaving.', 'warn');
+          return false;
+        },
         actions: [{ label: 'Not now', test: 'quick-close' }, { label: 'Discard draft', onClick: function () {
           self.journal.clear(slot); self.quickUnsafe = false;
         } }], onClose: function () { A.stop(); } });
