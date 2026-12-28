@@ -61,6 +61,13 @@
           var read = db.transaction('pending').objectStore('pending').getAll();
           read.onsuccess = function () {
             read.result.forEach(function (r) { if (r && !found[r.key]) found[r.key] = r; });
+            // Only sweep abandoned receipts after a successful database read.
+            try {
+              Object.keys(storage).forEach(function (k) {
+                if (k.startsWith(receipt(prefix)) && !found[k.slice(receipt('').length)] &&
+                    Number(storage.getItem(k)) < Date.now() - 60000) storage.removeItem(k);
+              });
+            } catch (e) {}
             send();
           };
           read.onerror = send;
@@ -68,9 +75,11 @@
         };
       } catch (e) { failed(); send(); }
     }
+    function receipt(key) { return 'swh.flushed.' + key; }
     function drop(key) {
       try { storage.removeItem(key); } catch (e) {}
       mirror(null, key);
+      try { if (storage.getItem(receipt(key))) storage.removeItem(receipt(key)); } catch (e) {}
     }
     function save(slot, song, quick) {
       if (!storage) return false;
@@ -98,13 +107,22 @@
       var r = slots[slot];
       if (song && r && r.song && song !== SWH.App.song &&
           JSON.stringify(S.cloneSong(song)) !== JSON.stringify(S.cloneSong(r.song))) return;
-      if (r) { drop(r.key); if (r.old) drop(r.old); delete slots[slot]; }
-      if (kept[slot]) { mirror(null, kept[slot]); delete kept[slot]; }
-      if (!song) return;
+      var prior = r ? r.key : kept[slot];
+      if (r) { if (r.old) drop(r.old); delete slots[slot]; }
+      if (!song) { if (prior) drop(prior); delete kept[slot]; return; }
       // "Saved" comes seconds before the browser has localStorage on the disk: the second copy holds what was saved that long.
       var key = kept[slot] = prefix + owner + '.' + S.uid();
-      mirror(JSON.parse(JSON.stringify({ key: key, owner: owner, song: song })));
-      setTimeout(function () { if (kept[slot] === key) { mirror(null, key); delete kept[slot]; } }, 30000);
+      var until = Date.now() + 30000;
+      // Replace the draft in one transaction, never delete it before the put.
+      mirror({ key: key, owner: owner, song: S.cloneSong(song), until: until }, prior);
+      if (r) try { storage.removeItem(r.key); } catch (e) {}
+      // Ordered after the shelf in localStorage. If it survives a restart, this
+      // save arrived too, even when another tab subsequently changed or removed it.
+      if (!mirrorFailed) try { storage.setItem(receipt(key), String(until)); } catch (e) {}
+      setTimeout(function () {
+        if (kept[slot] === key) { drop(key); delete kept[slot]; }
+        else try { storage.removeItem(receipt(key)); } catch (e) {}
+      }, 30000);
     }
     // The copy in localStorage must never take the room the song itself needs. It steps aside (the one in IndexedDB stays);
     // when that did not help, the function handed back puts it in its place again.
@@ -124,8 +142,13 @@
       if (!records.length) return;
       if (document.querySelector('[aria-modal=true]')) { setTimeout(next, 300); return; }
       var r = records.shift(), s = S.cloneSong(r.song), old = app.lib.peek(s.id);
-      if (!r.quick && old && JSON.stringify(old) === JSON.stringify(s)) {
-        app.journal.drop(r.key); next(); return;
+      var arrived = false;
+      try { arrived = r.until && localStorage.getItem('swh.flushed.' + r.key) === String(r.until); } catch (e) {}
+      if (!r.quick && (arrived || (old && JSON.stringify(old) === JSON.stringify(s)))) {
+        // Another tab opening must not shorten the original 30-second grace.
+        if (r.until > Date.now()) setTimeout(function () { app.journal.drop(r.key); }, r.until - Date.now());
+        else app.journal.drop(r.key);
+        next(); return;
       }
       UI.modal({
         title: r.quick ? 'Resume Quick Start?' : 'Recover unfinished work?',
