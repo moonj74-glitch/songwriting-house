@@ -8,6 +8,10 @@ browser: music is synthesized with the Web Audio API and songs are saved in the
 browser's local storage on that device.
 
 
+## 1.0.11 (test version)
+
+December 28, 2026, Claude, Opus 5.6 (claude-opus-5-6), from Vibe's run as a newcomer (VCC-GAME-09). With a song on the device the front page also offers "New song"; it asks first, and the open song stays on the shelf. The shelf on the house map counts a song as soon as it is saved (it said "0 songs" until the next visit). Vibe also reported that a tap on a locked room says nothing; it does say why, in Maple's bubble and in a message, so nothing changed there. The save format is unchanged. Test: `tests/newcomer.e2e.js`.
+
 ## 1.0.10 (test version)
 
 December 28, 2026, Claude, Opus 5.6 (claude-opus-5-6), from the PC seat's look at every first screen: on a phone held sideways the house filled the screen and "Step inside" was 993 pixels down. The house now stands on the left with the name and the button beside it. Layout of the title page only; songs and saves are as before. Test: `tests/sideways.e2e.js`.

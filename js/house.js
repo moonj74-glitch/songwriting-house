@@ -240,6 +240,8 @@
     return out;
   }
 
+  function shelfStatus(app) { return app.lib.count() + (app.lib.count() === 1 ? ' song' : ' songs'); }
+
   function render(container, app) {
     var h = SWH.UI.h, UI = SWH.UI;
     var song = app.song, profile = app.profile;
@@ -252,7 +254,7 @@
       var info = id === 'hall' ? { name: 'Song Shelf', place: "Maple's Hall" } : app.roomInfo(id);
       var unlocked = id === 'hall' || S.roomUnlocked(song, id);
       var done = id !== 'hall' && S.roomReady(song, id);
-      var status = id === 'hall' ? (app.lib.count() + (app.lib.count() === 1 ? ' song' : ' songs')) : done ? 'Done' : !unlocked ? 'Later' : id === nextId ? 'Next' : 'Open';
+      var status = id === 'hall' ? shelfStatus(app) : done ? 'Done' : !unlocked ? 'Later' : id === nextId ? 'Next' : 'Open';
       var btn = h('button', {
         type: 'button', class: 'room-door room-door--' + id + (id === nextId ? ' is-next' : '') + (done ? ' is-done' : '') + (!unlocked ? ' is-locked' : ''),
         style: { left: pct(a.x, VB_W), top: pct(a.y, VB_H), width: pct(a.w, VB_W), height: pct(a.h, VB_H) },
@@ -320,5 +322,5 @@
     container.appendChild(view);
   }
 
-  SWH.House = { svg: houseSVG, render: render, roomProps: roomProps, AREAS: AREAS };
+  SWH.House = { svg: houseSVG, render: render, shelfStatus: shelfStatus, roomProps: roomProps, AREAS: AREAS };
 })();
