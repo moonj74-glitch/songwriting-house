@@ -115,7 +115,7 @@
       msg: 'You heard the whole thing, start to finish.',
       test: function (s) { return s.stats.fullPlays >= 1; } },
     { id: 'shelf', room: 'studio', name: 'On the Shelf', hint: 'Save a song to your Song Shelf.',
-      msg: 'Saved to your Song Shelf on this device.',
+      msg: 'You used the Song Shelf. Check the save status and keep a backup.',
       test: function (s) { return s.flags.saved; } },
     { id: 'encore', room: 'house', name: 'Encore', hint: 'Start a second song.',
       msg: 'A second song! Your shelf is growing.',

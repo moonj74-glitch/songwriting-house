@@ -546,7 +546,12 @@
           if (!damagedRecord(raw)) carryUnknown(stored, raw);
           map[copy.id] = stored;
         });
-        if (ok) { wroteHere[copy.id] = revisionOf(stored); basis.set(song, wroteHere[copy.id]); return true; }
+        if (ok) {
+          wroteHere[copy.id] = revisionOf(stored);
+          basis.set(song, wroteHere[copy.id]);
+          if (!temporary && this.onStored) this.onStored(copy.id, song);
+          return true;
+        }
         this.lastKept = null;
         if (!songs[copy.id] || !songs[copy.id].flags.saved) copy.flags.saved = false;
         basis.set(copy, base);
@@ -605,6 +610,7 @@
       },
       /* The player chose to drop a refused edit. What is stored is not touched. */
       discardUnsaved: function (id) {
+        if (this.onStored) this.onStored(id);
         delete unsaved[id];
         delete songs[id];
         this.reload();
@@ -626,6 +632,7 @@
         });
         if (!ok && waiting) unsaved[id] = waiting;
         if (ok) delete wroteHere[id];
+        if (ok && this.onStored) this.onStored(id);
         if (this.lastRemoveError) this.reload();
         return ok;
       },

@@ -37,6 +37,8 @@
       var storage = null;
       try { storage = window.localStorage; } catch (e) { storage = null; }
       this.lib = S.makeLibrary(storage);
+      this.journal = SWH.recovery(storage);
+      this.lib.onStored = function (id, song) { App.journal.clear('song:' + id, song); };
       this.profile = this.lib.loadProfile();
       this.tidyLater();
       this.lib.onNotes = function () { App.tidyLater(); };
@@ -61,7 +63,9 @@
       // Closing or reloading would lose work that exists only in this tab: let the browser ask first.
       window.addEventListener('beforeunload', function (e) {
         self.flushSave();
-        if (self.draftRejected() || self.lib.hasUnsaved()) { e.preventDefault(); e.returnValue = ''; }
+        if (self.profilePending) self.saveProfile();
+        if (self.draftRejected() || self.lib.hasUnsaved() || self.quickUnsafe ||
+            (self.lib.temporary() && self.lib.count())) { e.preventDefault(); e.returnValue = ''; }
       });
       this.buildTopbar();
       if (blank) this.setSaveStatus('empty');
@@ -72,6 +76,7 @@
       }
       window.addEventListener('storage', function (e) { if (e.key === S.KEY_SONGS || e.key === null) self.onOtherTab(); });
       var health = this.lib.health();
+      this.journal.scan(function (records) { SWH.offerRecovery(self, records); });
       if (health.quarantined.length) setTimeout(function () { self.showSetAside(health.quarantined); }, 250);
       if (health.blocked) { this.setSaveStatus('error'); UI.toast('Saved data on this device could not be read, so saving is paused to protect it. Use "Download backup" to keep new work.', 'warn'); }
     },
@@ -239,7 +244,7 @@
       UI.clear(main);
       main.appendChild(h('section', { class: 'panel room-snag', 'data-test': 'room-snag' },
         h('h1', null, 'This room hit a snag'),
-        h('p', null, 'Something went wrong while opening the ' + (info ? info.name : 'room') + '. Your song is safe.'),
+        h('p', null, 'Something went wrong while opening the ' + (info ? info.name : 'room') + '. Check the save status and keep a backup.'),
         h('div', { class: 'stack' },
           h('button', { type: 'button', class: 'btn btn-primary', 'data-test': 'snag-house', onclick: function () { self.go('house'); } }, 'Back to the house'))));
     },
@@ -263,13 +268,13 @@
       var before = this.song.flags.reached;
       mutator(this.song);
       this.song.updatedAt = Date.now();
+      this.scheduleSave();
       this.syncDisplay();
       S.advanceReached(this.song);
       if (this.song.mode === 'guided' && this.song.flags.reached > before) {
         var opened = ROOMS[this.song.flags.reached];
         UI.toast('The ' + opened.name + ' is now open.', 'good');
       }
-      this.scheduleSave();
       this.checkStamps();
       this.updateTopbar();
       if (this.roomModule && this.roomModule.onCommit) this.roomModule.onCommit(opts);
@@ -347,6 +352,10 @@
     scheduleSave: function () {
       var self = this;
       this.dirty = true;
+      if (!this.journal.save('song:' + this.song.id, this.song) && !this.lib.temporary() && !this.warnedDraft) {
+        this.warnedDraft = true;
+        UI.toast('Emergency storage unavailable. Wait for Saved or download a backup.', 'warn');
+      }
       this.setSaveStatus('saving');
       clearTimeout(this.saveTimer);
       // The first words of a new song are saved at once: until then nothing of it is on this device.
@@ -361,7 +370,7 @@
         this.songWasStored = true;
         this.keepBlank(null);
         this.profile.currentSongId = this.song.id;
-        this.lib.saveProfile(this.profile);
+        this.saveProfile();
       }
       this.dirty = !ok;
       var deleted = this.lib.lastSaveError === 'deleted';
@@ -378,7 +387,16 @@
       }
       return ok;
     },
-    saveProfile: function () { this.lib.saveProfile(this.profile); },
+    saveProfile: function () {
+      var self = this;
+      clearTimeout(this.profileTimer);
+      if (this.lib.saveProfile(this.profile)) { this.profilePending = false; return; }
+      if (!this.profilePending) UI.toast('Could not remember progress or the open song. Check My Songs when you return.', 'warn');
+      this.profilePending = true;
+      this.profileTimer = setTimeout(function () {
+        self.profilePending = !self.lib.saveProfile(self.profile);
+      }, 600);
+    },
     /* In a tab where the browser keeps nothing (private browsing, storage blocked), the song goes on
        this tab's shelf: it still counts as saved so the tour can finish, and the toast says where it is. */
     saveToShelf: function () {
@@ -441,7 +459,7 @@
         }
         self.celebrate(title);
       }, 300);
-      if (this.currentGuide) this.currentGuide.say('Your first song is saved and complete. Listen all the way through, then something new opens up.');
+      if (this.currentGuide) this.currentGuide.say('Your first song is complete. Check the save status and keep a backup.');
     },
 
     celebrate: function (title) {
@@ -450,7 +468,7 @@
       UI.modal({
         title: 'You wrote a song!', character: 'echo', className: 'modal--celebrate',
         body: [
-          h('p', null, '"' + (title || this.song.title) + '" is on your Song Shelf, with your words, your melody, your chords and your arrangement.'),
+          h('p', null, '"' + (title || this.song.title) + '" is complete. Check the save status and keep a backup.'),
           h('p', null, h('strong', null, 'Free Write is unlocked. '), 'From now on you can start songs that open every room at once, in any order. The guided tour is always there too.')
         ],
         actions: [
@@ -516,7 +534,7 @@
       if (wait) { clearTimeout(this.saveTimer); this.setSaveStatus('empty'); }
       else this.flushSave(true);
       this.checkStamps();
-      UI.toast((s.mode === 'free' ? 'New Free Write song started.' : 'New song started.') + ' Your other songs are safe on the shelf.');
+      UI.toast(s.mode === 'free' ? 'New Free Write song started.' : 'New song started.');
       return s;
     },
     openSong: function (id) {
@@ -553,7 +571,7 @@
       if (!this.profile.tutorialDone) {
         UI.modal({
           title: 'Start a new song?', character: 'maple',
-          body: [h('p', null, 'Your current song stays safe on the Song Shelf. The new song starts the guided tour from the Lyric Workshop.'),
+          body: [h('p', null, 'Check the save status before switching. The new song starts the guided tour from the Lyric Workshop.'),
             h('p', { class: 'muted' }, 'Free Write unlocks after you finish your first song.')],
           actions: [{ label: 'Cancel' }, { label: 'Start new song', primary: true, test: 'confirm-new-song', onClick: function () { self.leaveSong(function () { self.newSong('guided'); self.go('house'); }); } }]
         });
@@ -561,7 +579,7 @@
       }
       UI.modal({
         title: 'Start a new song', character: 'maple',
-        body: h('p', null, 'Your current song stays safe on the Song Shelf. How would you like to write this one?'),
+        body: h('p', null, 'Check the save status before switching. How would you like to write this one?'),
         actions: [
           { label: 'Cancel' },
           { label: 'Guided tour', test: 'new-guided', onClick: function () { self.leaveSong(function () { self.newSong('guided'); self.go('house'); }); } },
@@ -593,7 +611,7 @@
       if (!this.profile.welcomed) return "Welcome! I'm Maple. Every room in this house holds one part of a song.";
       var next = this.nextRoom();
       if (!next) {
-        if (S.progress(s) === 5) return '"' + s.title + '" is complete and saved. Revisit any room to change it, or start a new song.';
+        if (S.progress(s) === 5) return '"' + s.title + '" is complete. Check the save status. Revisit any room to change it, or start a new song.';
         return 'Wander anywhere you like.';
       }
       var info = this.roomInfo(next);
@@ -603,7 +621,7 @@
     mapleTips: function () {
       return [
         'Tap any open room to go inside. Finished rooms light up.',
-        'Every song saves on this device as you work. The Song Shelf in the hall keeps them all.',
+        'Check the save status as you work. Download a backup before leaving.',
         'Creative challenges earn stamps, and each stamp plants a flower out front.',
         'There is no wrong way to write a song here. Try things, listen, and keep what you like.',
         'You can always come back and change any part of your song.'
@@ -771,7 +789,7 @@
       // The reminder stays until the save actually goes through (state saved) or the player says
       // they have the backup (Got it). Requesting a download alone never hides it.
       var dismissed = !!this.song && !!this.bannerDismissedAt && this.song.updatedAt <= this.bannerDismissedAt;
-      var show = (state === 'error' || state === 'deleted') && !!this.song && !dismissed;
+      var show = !!this.song && (state === 'temporary' || ((state === 'error' || state === 'deleted') && !dismissed));
       if (state !== 'error' && state !== 'deleted') this.bannerDismissedAt = 0;
       if (!show) { el.hidden = true; UI.clear(el); el.removeAttribute('data-state'); return; }
       if (!el.hidden && el.getAttribute('data-state') === state) return;
@@ -784,7 +802,7 @@
         UI.downloadText(S.safeFileStem(self.song.title) + ' backup.json', S.exportSongs([self.song]));
         UI.toast(SWH.NO_DOWNLOADS ? 'Backup text is shown — copy it into a file to keep it.' : 'Backup download requested. Once your browser has saved the file, you can import it from the Song Shelf.');
       } }, SWH.NO_DOWNLOADS ? 'Copy backup' : 'Download backup'));
-      el.appendChild(h('button', { type: 'button', class: 'btn btn-small btn-ghost', 'data-test': 'banner-dismiss', onclick: function () {
+      if (state !== 'temporary') el.appendChild(h('button', { type: 'button', class: 'btn btn-small btn-ghost', 'data-test': 'banner-dismiss', onclick: function () {
         if (self.song) self.bannerDismissedAt = self.song.updatedAt;
         self.updateSaveBanner(state);
       } }, 'Got it'));
@@ -838,7 +856,7 @@
           hasSong ? h('button', { type: 'button', class: 'btn', 'data-test': 'title-new-song', onclick: function () { self.enter(); if (self.profile.welcomed) self.promptNewSong(); } }, 'New song') : null),
         h('p', { class: 'title-hint' }, 'Turn your sound on. On iPhone, also check the silent switch and volume. ',
           h('button', { type: 'button', class: 'btn btn-small btn-play', 'data-test': 'test-sound', onclick: function () { A.previewChord('C', 'piano', 'C'); } }, UI.icon('play'), ' Test sound')),
-        h('p', { class: 'title-version' }, 'Version ' + VERSION + ' · Songs are saved in this browser, on this device.'));
+        h('p', { class: 'title-version' }, 'Version ' + VERSION + ' · Check save status. Keep a backup outside this browser.'));
       var art = h('div', { class: 'title-art' });
       art.innerHTML = SWH.House.svg(this.song, this.profile, this.lib.count());
       main.appendChild(h('section', { class: 'title-screen' }, art, card));
@@ -927,7 +945,7 @@
         body: [
           h('p', null, 'Version ' + VERSION + '. Write lyrics, build a melody, choose chords, arrange the sections and play your song back. Everything runs in this browser.'),
           h('ul', { class: 'help-list' },
-            h('li', null, 'Songs save automatically on this device. Use Download backup in the Studio to keep a copy somewhere else.'),
+            h('li', null, 'Check the save status. Use Download backup in the Studio to keep a copy somewhere else.'),
             h('li', null, 'No sound? Turn the volume up, check the silent switch on iPhone, and tap a play button once.'),
             h('li', null, 'Talk to any character (tap their picture) for tips.'),
             h('li', null, 'Keyboard: in a room, Space plays or stops the song when you are not typing or on a button.'),
@@ -1005,7 +1023,7 @@
     },
     /* Quick first song (SWH PLANv2 #2): six short choices, each guide pre-filling one part. Nothing is
        written until the last step, so leaving early changes nothing; every part stays editable later. */
-    showQuickStart: function () {
+    showQuickStart: function (resume) {
       var self = this, L = SWH.Lyrics, base = this.song;
       if (!this.songIsBlank(base)) return;
       var rand = function (n) { return Math.floor(Math.random() * n); };
@@ -1013,6 +1031,28 @@
       var topics = (mine ? [mine] : []).concat(L.TOPICS.filter(function (t) { return t.id !== 'own' && t !== mine; }).sort(function () { return Math.random() - 0.5; })).slice(0, 3);
       var r1 = M.RECIPES[rand(M.RECIPES.length)], rest = M.RECIPES.filter(function (r) { return r !== r1; });
       var d = { step: 0, topic: mine || null, verse: '', chorus: '', recipes: [r1, rest[rand(rest.length)]], chorusRecipe: null, seed: 1 + rand(9000), shape: 'vcvc', title: '' };
+      var slot = 'quick:' + S.uid();
+      if (resume) {
+        var q = resume.quick;
+        d.topic = L.TOPICS.find(function (t) { return t.id === q.topic; }) || null;
+        if (d.topic) topics = [d.topic].concat(topics.filter(function (t) { return t !== d.topic; })).slice(0, 3);
+        var recipes = M.RECIPES.filter(function (r) { return q.recipes.indexOf(r.id) >= 0; });
+        if (recipes.length === 2) d.recipes = recipes.sort(function (a,b) { return q.recipes.indexOf(a.id) - q.recipes.indexOf(b.id); });
+        d.chorusRecipe = d.recipes.find(function (r) { return r.id === q.recipe; }) || null;
+        d.verse = q.verse; d.chorus = q.chorus; d.title = q.title; d.autoTitle = q.autoTitle;
+        d.seed = q.seed; d.shape = q.shape;
+        d.step = !d.topic ? 0 : !d.chorusRecipe ? Math.min(2, q.step) : q.step;
+      }
+      function remember() {
+        var ok = self.journal.save(slot, base, {
+          step: d.step, topic: d.topic && d.topic.id, recipes: d.recipes.map(function (r) { return r.id; }),
+          recipe: d.chorusRecipe && d.chorusRecipe.id, seed: d.seed, shape: d.shape,
+          verse: d.verse, chorus: d.chorus, title: d.title, autoTitle: d.autoTitle
+        });
+        if (ok && resume) { self.journal.drop(resume.key); resume = null; }
+        if (!ok && !self.quickUnsafe) UI.toast('Quick Start is only in this tab. Finish or copy your words before leaving.', 'warn');
+        self.quickUnsafe = !ok;
+      }
       var SHAPES = { vcvc: ['verse1', 'chorus', 'verse2', 'chorus'], cvc: ['chorus', 'verse1', 'chorus'] };
       // an arrangement other than the new-song one was built in the Structure room: keep it
       var builtShape = function (x) { return x.arrangement.join() !== SHAPES.vcvc.join(); };
@@ -1034,7 +1074,7 @@
       var body = h('div', { class: 'quick' }), api;
       var field = function (label, key, test) {
         var input = h('input', { type: 'text', class: 'text-input', maxlength: '80', value: d[key], 'data-test': test });
-        input.addEventListener('input', function () { d[key] = input.value; });
+        input.addEventListener('input', function () { d[key] = input.value; remember(); });
         return h('label', { class: 'quick-field' }, h('span', { class: 'field-label' }, label), input);
       };
       var STEPS = [
@@ -1089,6 +1129,7 @@
         body.appendChild(h('h3', { class: 'quick-title', tabindex: '-1' }, st.title));
         var el = h('div', { class: 'quick-step' });
         st.render(el);
+        if (d.verse || d.chorus || d.title || resume) remember();
         body.appendChild(el);
         var msg = h('p', { class: 'small quick-need', role: 'status' });
         var last = d.step === STEPS.length - 1;
@@ -1102,6 +1143,8 @@
             if (!last) { d.step++; draw(); return; }
             if (!self.songIsBlank(self.song) || self.song.id !== base.id) { api.close(); UI.toast('This song already has words or notes, so the quick start left it as it was.', 'warn'); return; }
             self.commit(apply);
+            if (self.flushSave() && !self.lib.temporary()) self.journal.clear(slot);
+            self.quickUnsafe = false;
             self.pendingStage = true;
             api.close();
             UI.toast('"' + self.song.title + '" is ready. Press Play, then change anything in its room.', 'good');
@@ -1111,7 +1154,10 @@
         if (d.shown !== d.step) { d.shown = d.step; body.querySelector('.quick-title').focus(); }
         else { var on = body.querySelector('.choice.on'); if (on) on.focus(); }
       };
-      api = UI.modal({ title: 'A quick first song', character: 'maple', className: 'modal--wide', body: body, actions: [{ label: 'Not now', test: 'quick-close' }], onClose: function () { A.stop(); } });
+      api = UI.modal({ title: 'A quick first song', character: 'maple', className: 'modal--wide', body: body,
+        actions: [{ label: 'Not now', test: 'quick-close' }, { label: 'Discard draft', onClick: function () {
+          self.journal.clear(slot); self.quickUnsafe = false;
+        } }], onClose: function () { A.stop(); } });
       draw();
     },
     /* The Adventure Board: playful constraints recognised from the current song, never graded. */
@@ -1223,8 +1269,9 @@
                 if (!copy) { UI.toast('This song is no longer on the shelf.', 'warn'); return; }
                 copy.title = input.value.trim().slice(0, 80) || 'Untitled Song';
                 copy.updatedAt = Date.now();
+                var waiting = self.lib.isUnsaved(s.id);
                 if (!self.lib.save(copy, true)) {
-                  if (self.lib.lastSaveError) self.lib.discardUnsaved(s.id); // only a title: the song itself is gone or newer
+                  if (self.lib.lastSaveError && !waiting) self.lib.discardUnsaved(s.id);
                   UI.toast(self.lib.lastSaveError === 'deleted' ? 'This song is no longer on the shelf.' : 'The title could not be saved.', 'warn');
                 }
                 self.mount('shelf');
@@ -1277,7 +1324,7 @@
           h('label', { class: 'btn', for: 'import-file', tabindex: '0', role: 'button', onkeydown: function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInput.click(); } } }, 'Import backup'),
           fileInput,
           h('button', { type: 'button', class: 'btn', disabled: !songs.length && !futureSongs.length && !damagedCount, onclick: function () {
-            UI.downloadText('Songwriting House backup.json', S.exportSongs(self.lib.allForExport(), self.lib.damaged()));
+            SWH.downloadCollection(self.lib.allForExport(), self.lib.damaged());
             var ex = self.lib.exportExcluded || 0;
             if (ex) UI.toast(ex + ' saved version(s) still on this device could not be read and are NOT in this backup file.', 'warn');
             // Nothing more is said when all is in the file: a message here would hold back the answer to the next press (1.0.9).
