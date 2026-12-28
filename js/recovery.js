@@ -96,14 +96,16 @@
       var prev = slots[slot], key = prefix + owner + '.' + S.uid();
       var text = JSON.stringify({ key: key, owner: owner, song: song, quick: quick, previous: prev && prev.key });
       var r = JSON.parse(text);
-      mirror(r, prev && prev.key);
-      if (kept[slot]) { mirror(null, kept[slot]); delete kept[slot]; }
+      // A page can close between any two calls. Checkpoint synchronously first.
       try {
         storage.setItem(key, text);
         if (storage.getItem(key) !== text) throw Error('refused');
       } catch (e) {
         slots[slot] = { key: key, old: prev && (prev.old || prev.key) };
         return false;
+      } finally {
+        mirror(r, (prev && prev.key) || kept[slot]);
+        delete kept[slot];
       }
       if (prev) {
         try { storage.removeItem(prev.key); if (prev.old) storage.removeItem(prev.old); } catch (e) {}
