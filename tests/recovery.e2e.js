@@ -191,6 +191,22 @@ async function kill() {
     assert.doesNotMatch(await p.evaluate(() => SWH.Stamps.byId('shelf').msg), /on this device/i);
     assert.ok(await p.isVisible('[data-test=save-banner]'));
   }, 'temp');
+  await check('safe and saved are said only when they are true', async p => {
+    const said = () => p.evaluate(() => {
+      const A = SWH.App, box = document.createElement('div'); A.renderTitle(box);
+      A.promptNewSong(); const ask = document.querySelector('[aria-modal=true]').innerText;
+      document.querySelector('[aria-modal=true] .btn').click();
+      return { kept: A.kept(), title: box.textContent, ask, tip: A.mapleTips()[1] };
+    });
+    let r = await said();
+    assert.equal(r.kept, true); assert.match(r.ask, /stays safe on the Song Shelf/); assert.match(r.title, /saved in this browser/); assert.match(r.tip, /saves on this device/);
+    await p.evaluate(() => {
+      Storage.prototype.setItem = function () { throw Error('full'); };
+      SWH.App.commit(x => { x.lyrics.verse1[0] = 'Not kept'; }); SWH.App.flushSave();
+    });
+    r = await said();
+    assert.equal(r.kept, false); assert.doesNotMatch(r.ask, /safe/); assert.match(r.ask, /not saved yet/);
+  });
   await check('tempo and mixer input', async p => {
     assert.deepEqual(await p.evaluate(() => {
       for (const [id, v] of [['tempo', 138], ['mix-lead', 0.15]]) {

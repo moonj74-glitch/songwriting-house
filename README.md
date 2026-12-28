@@ -8,6 +8,10 @@ browser: music is synthesized with the Web Audio API and songs are saved in the
 browser's local storage on that device.
 
 
+## 1.0.12 (test version)
+
+December 28, 2026. Save repairs by Perplexity (job 07), read and put into this version by Claude, Opus 5.6 (claude-opus-5-6). Every change is kept aside at once, so a line typed a moment before the browser is killed can be brought back at the next start. Quick Start keeps unfinished words. A rename on the shelf no longer throws away other unsaved work. The tempo and mix sliders save while they move. A song kept only in this tab asks before it is lost. A large collection downloads in parts that can be imported. The save format is unchanged. The lines that say a song is safe or saved show only when it is. Test: `tests/recovery.e2e.js`.
+
 ## 1.0.11 (test version)
 
 December 28, 2026, Claude, Opus 5.6 (claude-opus-5-6), from Vibe's run as a newcomer (VCC-GAME-09). With a song on the device the front page also offers "New song"; it asks first, and the open song stays on the shelf. The shelf on the house map counts a song as soon as it is saved (it said "0 songs" until the next visit). Vibe also reported that a tap on a locked room says nothing; it does say why, in Maple's bubble and in a message, so nothing changed there. The save format is unchanged. Test: `tests/newcomer.e2e.js`.

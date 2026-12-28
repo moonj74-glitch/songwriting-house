@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var SWH = window.SWH, M = SWH.Music, S = SWH.Store, A = SWH.Audio, UI = SWH.UI, h = UI.h;
-  var VERSION = '1.0.11';
+  var VERSION = '1.0.12';
   var KEY_BLANK = 'swh.blank'; // sessionStorage: the new, still empty song open in this tab
   var UNDO_PART = { lyrics: 'lyrics', melody: 'melody', chords: 'chords', structure: 'arrangement' };
   // Song fields each undo part restores. Lyric undo also restores scrap paper, so a line moved to scraps comes back once.
@@ -244,7 +244,7 @@
       UI.clear(main);
       main.appendChild(h('section', { class: 'panel room-snag', 'data-test': 'room-snag' },
         h('h1', null, 'This room hit a snag'),
-        h('p', null, 'Something went wrong while opening the ' + (info ? info.name : 'room') + '. Check the save status and keep a backup.'),
+        h('p', null, 'Something went wrong while opening the ' + (info ? info.name : 'room') + '. ' + (this.kept() ? 'Your song is safe.' : 'Your song is not saved yet: download a backup.')),
         h('div', { class: 'stack' },
           h('button', { type: 'button', class: 'btn btn-primary', 'data-test': 'snag-house', onclick: function () { self.go('house'); } }, 'Back to the house'))));
     },
@@ -253,6 +253,8 @@
       else this.mount(this.view || 'house');
     },
 
+    /* True when what the player has made is really on this device. The friendly "safe" and "saved" lines show only then. */
+    kept: function () { return !this.lib.temporary() && !this.lib.hasUnsaved() && ['error', 'deleted', 'temporary'].indexOf(this.saveState) === -1; },
     roomInfo: function (id) { return ROOMS.filter(function (r) { return r.id === id; })[0] || null; },
     nextRoom: function () {
       if (!this.song) return null;
@@ -459,7 +461,7 @@
         }
         self.celebrate(title);
       }, 300);
-      if (this.currentGuide) this.currentGuide.say('Your first song is complete. Check the save status and keep a backup.');
+      if (this.currentGuide) this.currentGuide.say(this.kept() ? 'Your first song is saved and complete. Listen all the way through, then something new opens up.' : 'Your first song is complete. It is not saved yet: download a backup.');
     },
 
     celebrate: function (title) {
@@ -468,7 +470,7 @@
       UI.modal({
         title: 'You wrote a song!', character: 'echo', className: 'modal--celebrate',
         body: [
-          h('p', null, '"' + (title || this.song.title) + '" is complete. Check the save status and keep a backup.'),
+          h('p', null, '"' + (title || this.song.title) + (this.kept() ? '" is on your Song Shelf, with your words, your melody, your chords and your arrangement.' : '" is complete, with your words, your melody, your chords and your arrangement. It is not saved yet: download a backup.')),
           h('p', null, h('strong', null, 'Free Write is unlocked. '), 'From now on you can start songs that open every room at once, in any order. The guided tour is always there too.')
         ],
         actions: [
@@ -534,7 +536,7 @@
       if (wait) { clearTimeout(this.saveTimer); this.setSaveStatus('empty'); }
       else this.flushSave(true);
       this.checkStamps();
-      UI.toast(s.mode === 'free' ? 'New Free Write song started.' : 'New song started.');
+      UI.toast((s.mode === 'free' ? 'New Free Write song started.' : 'New song started.') + (this.lib.hasUnsaved() || this.lib.temporary() ? '' : ' Your other songs are safe on the shelf.'));
       return s;
     },
     openSong: function (id) {
@@ -571,7 +573,7 @@
       if (!this.profile.tutorialDone) {
         UI.modal({
           title: 'Start a new song?', character: 'maple',
-          body: [h('p', null, 'Check the save status before switching. The new song starts the guided tour from the Lyric Workshop.'),
+          body: [h('p', null, (this.kept() ? 'Your current song stays safe on the Song Shelf. ' : 'Your current song is not saved yet: download a backup first. ') + 'The new song starts the guided tour from the Lyric Workshop.'),
             h('p', { class: 'muted' }, 'Free Write unlocks after you finish your first song.')],
           actions: [{ label: 'Cancel' }, { label: 'Start new song', primary: true, test: 'confirm-new-song', onClick: function () { self.leaveSong(function () { self.newSong('guided'); self.go('house'); }); } }]
         });
@@ -579,7 +581,7 @@
       }
       UI.modal({
         title: 'Start a new song', character: 'maple',
-        body: h('p', null, 'Check the save status before switching. How would you like to write this one?'),
+        body: h('p', null, (this.kept() ? 'Your current song stays safe on the Song Shelf. ' : 'Your current song is not saved yet: download a backup first. ') + 'How would you like to write this one?'),
         actions: [
           { label: 'Cancel' },
           { label: 'Guided tour', test: 'new-guided', onClick: function () { self.leaveSong(function () { self.newSong('guided'); self.go('house'); }); } },
@@ -611,7 +613,7 @@
       if (!this.profile.welcomed) return "Welcome! I'm Maple. Every room in this house holds one part of a song.";
       var next = this.nextRoom();
       if (!next) {
-        if (S.progress(s) === 5) return '"' + s.title + '" is complete. Check the save status. Revisit any room to change it, or start a new song.';
+        if (S.progress(s) === 5) return '"' + s.title + (this.kept() ? '" is complete and saved.' : '" is complete, but not saved yet.') + ' Revisit any room to change it, or start a new song.';
         return 'Wander anywhere you like.';
       }
       var info = this.roomInfo(next);
@@ -621,7 +623,7 @@
     mapleTips: function () {
       return [
         'Tap any open room to go inside. Finished rooms light up.',
-        'Check the save status as you work. Download a backup before leaving.',
+        this.lib.temporary() ? 'This browser keeps songs only while this tab is open. Download a backup before leaving.' : 'Every song saves on this device as you work. The Song Shelf in the hall keeps them all.',
         'Creative challenges earn stamps, and each stamp plants a flower out front.',
         'There is no wrong way to write a song here. Try things, listen, and keep what you like.',
         'You can always come back and change any part of your song.'
@@ -856,7 +858,7 @@
           hasSong ? h('button', { type: 'button', class: 'btn', 'data-test': 'title-new-song', onclick: function () { self.enter(); if (self.profile.welcomed) self.promptNewSong(); } }, 'New song') : null),
         h('p', { class: 'title-hint' }, 'Turn your sound on. On iPhone, also check the silent switch and volume. ',
           h('button', { type: 'button', class: 'btn btn-small btn-play', 'data-test': 'test-sound', onclick: function () { A.previewChord('C', 'piano', 'C'); } }, UI.icon('play'), ' Test sound')),
-        h('p', { class: 'title-version' }, 'Version ' + VERSION + ' · Check save status. Keep a backup outside this browser.'));
+        h('p', { class: 'title-version' }, 'Version ' + VERSION + (this.lib.temporary() ? ' · Songs stay only in this tab. Download a backup before leaving.' : ' · Songs are saved in this browser, on this device.')));
       var art = h('div', { class: 'title-art' });
       art.innerHTML = SWH.House.svg(this.song, this.profile, this.lib.count());
       main.appendChild(h('section', { class: 'title-screen' }, art, card));
@@ -945,7 +947,7 @@
         body: [
           h('p', null, 'Version ' + VERSION + '. Write lyrics, build a melody, choose chords, arrange the sections and play your song back. Everything runs in this browser.'),
           h('ul', { class: 'help-list' },
-            h('li', null, 'Check the save status. Use Download backup in the Studio to keep a copy somewhere else.'),
+            h('li', null, (this.lib.temporary() ? 'Songs stay only in this tab.' : 'Songs save automatically on this device.') + ' Use Download backup in the Studio to keep a copy somewhere else.'),
             h('li', null, 'No sound? Turn the volume up, check the silent switch on iPhone, and tap a play button once.'),
             h('li', null, 'Talk to any character (tap their picture) for tips.'),
             h('li', null, 'Keyboard: in a room, Space plays or stops the song when you are not typing or on a button.'),

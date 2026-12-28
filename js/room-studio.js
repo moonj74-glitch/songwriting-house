@@ -43,7 +43,7 @@
     'If the melody sits too high or too low for your voice, change the key. Everything moves together.',
     'Watch the sing-along line: each syllable lights up on its note. Sing along with it.',
     'Tap a section on the timeline to jump straight to it.',
-    'Check the save status. "Download backup" lets you keep a separate copy.'
+    'Your song saves on this device as you work. "Download backup" makes a copy you can keep anywhere.'
   ];
 
   var state = { playing: false, beat: 0, rendered: null, from: 0, lastLoc: null, loop: false, noteMap: null, karaokeKey: '' };
@@ -483,7 +483,7 @@
     var el = UI.clear(refs.save), s = song();
     el.appendChild(h('h2', { class: 'panel-title' }, 'Save & share'));
     var saved = s.flags.saved;
-    el.appendChild(h('p', { class: 'small' }, app.lib.temporary() ? 'In this tab only. Keep a backup before leaving.' : 'Check the save status above. Keep a separate backup.'));
+    el.appendChild(h('p', { class: 'small' }, app.lib.temporary() ? 'In this tab only. Keep a backup before leaving.' : !app.kept() ? 'This song is not saved yet. Download a backup.' : saved ? 'This song is on your Song Shelf and keeps saving as you work.' : 'Your work autosaves on this device. Press Save to put it on your Song Shelf.'));
     var wavBtn = SWH.NO_DOWNLOADS ? h('p', { class: 'small muted' }, 'Saving an audio file works in the downloadable version of the game, not on this page.') :
       wavJob ? h('div', { class: 'wav-job' },
         h('button', { type: 'button', class: 'btn', 'data-test': 'export-wav', disabled: true }, wavLabel(wavJob)),
