@@ -8,6 +8,10 @@ browser: music is synthesized with the Web Audio API and songs are saved in the
 browser's local storage on that device.
 
 
+## 1.0.10 (test version)
+
+December 28, 2026, Claude, Opus 5.6 (claude-opus-5-6), from the PC seat's look at every first screen: on a phone held sideways the house filled the screen and "Step inside" was 993 pixels down. The house now stands on the left with the name and the button beside it. Layout of the title page only; songs and saves are as before. Test: `tests/sideways.e2e.js`.
+
 ## 1.0.9 (test version)
 
 Backups and unsaved words, from Perplexity's review of 1.0.8 on December 27, 2026. Built by Vibe Code (2ed11a4); the last point by Claude, Opus 5.6 (claude-opus-5-6). The save format is unchanged.

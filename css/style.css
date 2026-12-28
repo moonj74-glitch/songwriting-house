@@ -241,6 +241,19 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
   .title-actions { justify-content: flex-start; }
 }
 
+/* A phone held sideways: the house on the left, the name and the first button on the right, all in view. */
+@media (max-height: 520px) and (orientation: landscape) {
+  .title-screen { grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 16px; padding: 8px 0; min-height: calc(100vh - 16px); }
+  .title-art { width: auto; max-width: 100%; justify-self: center; }
+  .title-art svg { width: auto; max-width: 100%; height: calc(100vh - 34px); }
+  .title-card { text-align: left; margin: 0; }
+  .title-card .eyebrow { margin: 0; }
+  .logo { font-size: clamp(1.7rem, 5vw, 2.4rem); -webkit-text-stroke-width: 1px; text-shadow: 0 3px 0 var(--ink); }
+  .title-lede { font-size: 1rem; margin: 0 0 6px; }
+  .title-actions { justify-content: flex-start; margin: 8px 0; }
+  .title-hint, .title-version { margin: 4px 0; }
+}
+
 /* ---------------- House view ---------------- */
 .house-view { display: grid; gap: 18px; padding-top: 16px; }
 .house-stage { min-width: 0; }
