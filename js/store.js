@@ -396,9 +396,10 @@
           told[n.print] = true;
           done.revived.push(str(edits[0].raw && edits[0].raw.title, 80) || 'Untitled Song');
         });
-        // A newer version's record keeps its place. Otherwise what is stored stays, unless a note came after it.
+        // During a crossing, independent readers can see different shelf winners.
+        // Choose by the common note order, never by that transient winner.
         var first = edits.filter(function (n) { return futureSong(n.raw); })[0] ||
-          edits.filter(function (n) { return n.print === stored; })[0] || (older ? edits[0] : null);
+          (older || edits.some(function (n) { return n.print === stored; }) ? edits[0] : null);
         var beside = edits.filter(function (n) { return n !== first; }).map(function (n) { return n.raw; });
         if (first && first.print !== stored) {
           if (!older && !edits.some(function (n) { return n.print === stored; })) beside.push(map[id]);
@@ -458,13 +459,13 @@
     function freshId(map) { var id; do { id = uid(); } while (own(map, id) || unsaved[id]); return id; }
     /* Keep a record this save would otherwise replace, as its own song. */
     function keepBeside(map, raw, suffix) {
-      var id = freshId(map);
+      // Two stale writers preserving the same displaced revision must agree
+      // on both identity and contents, just as fold() does.
+      var id = 'sx' + fingerprint(raw).replace('-', '');
+      if (own(map, id) || unsaved[id]) id = freshId(map);
       if (damagedRecord(raw)) { map[id] = raw; return null; }
-      var kept = duplicateSong(normalizeSong(raw, id));
-      kept.id = id;
-      kept.title = withSuffix(str(raw.title, 80).trim(), suffix);
-      map[id] = carryUnknown(kept, raw);
-      return kept;
+      map[id] = Object.assign({}, raw, { id: id, title: withSuffix(str(raw.title, 80), suffix) });
+      return normalizeSong(map[id], id);
     }
 
     var lib = {
