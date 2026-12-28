@@ -8,7 +8,17 @@ browser: music is synthesized with the Web Audio API and songs are saved in the
 browser's local storage on that device.
 
 
-## 1.0.12 (test version)
+## 1.0.13 (test version)
+
+December 28, 2026. Claude, Opus 5.6 (claude-opus-5-6). Found by Perplexity (job 07).
+
+- A song that a second tab had deleted or saved again could be offered for recovery. Nothing was lost by it, but the question was wrong. Any tab that saves or deletes a song now takes out older second copies of it.
+- While a tab is open, no other tab asks about its unfinished work.
+- An open Quick Start draft's safety copy returns after a song needed its room.
+
+Tests: `tests/recovery.e2e.js` (23).
+
+## 1.0.12
 
 December 28, 2026. Save repairs by Perplexity (job 07), read and put into this version by Claude, Opus 5.6 (claude-opus-5-6). Every change is kept aside at once, so a line typed a moment before the browser is killed can be brought back at the next start. Quick Start keeps unfinished words. A rename on the shelf no longer throws away other unsaved work. The tempo and mix sliders save while they move. A song kept only in this tab asks before it is lost. A large collection downloads in parts that can be imported. The save format is unchanged. The lines that say a song is safe or saved show only when it is. Test: `tests/recovery.e2e.js`.
 

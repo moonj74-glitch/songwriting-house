@@ -97,6 +97,22 @@ async function kill(wait = 0) {
     await p.goto('about:blank'); await p.goto(url + '?again'); await p.waitForTimeout(900);
     assert.equal(await p.locator('[data-test=recover-copy]').count(), 0); assert.deepEqual(await shelf(p), before);
   });
+  // The same from a second tab: the first tab's copies are out of date once the song is changed or deleted there.
+  const lib = f => p => p.evaluate(f);
+  for (const [what, act] of [
+    ['deleted', lib(() => { const l = SWH.App.lib; return l.remove('testA', l.peek('testA')); })],
+    ['saved again', lib(() => { SWH.App.openSong('testA'); SWH.App.commit(s => { s.lyrics.verse1[0] = 'From tab two'; }); return SWH.App.flushSave(); })],
+    ['only looked at', lib(() => true)]
+  ]) await check('no false offer after a second tab has ' + what + ' the song', async p => {
+    const p2 = await p.context().newPage(); await p2.goto(url); await p2.waitForTimeout(500);
+    await p.bringToFront(); await p.click(line); await p.keyboard.press('Control+a'); await p.keyboard.type('Tin kite hal'); await p.waitForTimeout(900);
+    await p2.waitForTimeout(200); assert.equal(await act(p2), true); await p2.waitForTimeout(300);
+    const p3 = await p.context().newPage(); await p3.goto(url); await p3.waitForTimeout(700); // both tabs still open
+    assert.equal(await p3.locator('[data-test=recover-copy]').count(), 0, 'both open');
+    await p.close(); await p2.close(); await p3.goto(url + '?again'); await p3.waitForTimeout(900);
+    assert.equal(await p3.locator('[data-test=recover-copy]').count(), 0, 'both closed');
+    await p3.close();
+  });
   await check('first input before zero timer', async p => {
     const before = await shelf(p);
     const state = await p.evaluate(() => {

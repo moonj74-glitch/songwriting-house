@@ -6806,11 +6806,30 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
       } catch (e) { failed(); }
     }
     function failed() { mirrorFailed = true; queued = []; }
+    // While this tab is open it holds its own work, so no other tab needs to offer it. The browser frees the lock when the tab goes.
+    var locks = storage && navigator.locks;
+    if (locks) try { locks.request(prefix + owner, function () { return new Promise(function () {}); }).catch(function () {}); } catch (e) { locks = null; }
+    // Any tab that saves or deletes a song makes every second copy of an earlier save of it out of date.
+    function supersede(id) {
+      if (mirrorFailed || !db) return;
+      try {
+        db.transaction('pending', 'readwrite', { durability: 'strict' }).objectStore('pending').openCursor().onsuccess = function (e) {
+          var c = e.target.result;
+          if (!c) return;
+          if (c.value && c.value.saved && c.value.song && c.value.song.id === id) c.delete();
+          c.continue();
+        };
+      } catch (e) {}
+    }
     function scan(done) {
       var found = Object.create(null), sent = false;
       function send() {
         if (sent) return;
         sent = true;
+        if (!locks) { give([]); return; }
+        locks.query().then(function (q) { give(q.held.map(function (l) { return l.name; })); }, function () { give([]); });
+      }
+      function give(open) {
         done(Object.values(found).filter(function (r) {
           var q = r && r.quick;
           if (q && (!Number.isInteger(q.step) || q.step < 0 || q.step > 5 ||
@@ -6818,7 +6837,7 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
               !['vcvc', 'cvc'].includes(q.shape) ||
               ![q.verse, q.chorus, q.title].every(function (v) { return typeof v === 'string'; }))) return false;
           return r && typeof r.key === 'string' && r.key.startsWith(prefix) &&
-            r.owner !== owner && r.song && r.song.schema === S.SCHEMA &&
+            r.owner !== owner && !open.includes(prefix + r.owner) && r.song && r.song.schema === S.SCHEMA &&
             typeof r.song.id === 'string' && r.song.lyrics;
         }));
       }
@@ -6871,14 +6890,15 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
     }
     function clear(slot, song) {
       var r = slots[slot];
+      if (slot.startsWith('song:')) supersede(slot.slice(5));
       if (song && r && r.song && song !== SWH.App.song &&
           JSON.stringify(S.cloneSong(song)) !== JSON.stringify(S.cloneSong(r.song))) return;
       if (r) { drop(r.key); if (r.old) drop(r.old); delete slots[slot]; }
-      if (kept[slot]) { mirror(null, kept[slot]); delete kept[slot]; }
+      delete kept[slot];
       if (!song) return;
       // "Saved" comes seconds before the browser has localStorage on the disk: the second copy holds what was saved that long.
       var key = kept[slot] = prefix + owner + '.' + S.uid();
-      mirror(JSON.parse(JSON.stringify({ key: key, owner: owner, song: song })));
+      mirror(JSON.parse(JSON.stringify({ key: key, owner: owner, song: song, saved: true })));
       setTimeout(function () { if (kept[slot] === key) { mirror(null, key); delete kept[slot]; } }, 30000);
     }
     // The copy in localStorage must never take the room the song itself needs. It steps aside (the one in IndexedDB stays);
@@ -6980,7 +7000,7 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
 (function () {
   'use strict';
   var SWH = window.SWH, M = SWH.Music, S = SWH.Store, A = SWH.Audio, UI = SWH.UI, h = UI.h;
-  var VERSION = '1.0.12';
+  var VERSION = '1.0.13';
   var KEY_BLANK = 'swh.blank'; // sessionStorage: the new, still empty song open in this tab
   var UNDO_PART = { lyrics: 'lyrics', melody: 'melody', chords: 'chords', structure: 'arrangement' };
   // Song fields each undo part restores. Lyric undo also restores scrap paper, so a line moved to scraps comes back once.
