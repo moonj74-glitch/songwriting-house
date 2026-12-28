@@ -152,8 +152,10 @@
     }
     // The copy in localStorage must never take the room the song itself needs. It steps aside (the one in IndexedDB stays);
     // when that did not help, the function handed back puts it in its place again.
-    function stepAside() {
-      var texts = Object.keys(slots).map(function (s) { return slots[s].key; }).map(function (k) {
+    function stepAside(slot) {
+      var r = slots[slot];
+      if (!r) return null;
+      var texts = (r.old ? [r.key, r.old] : [r.key]).map(function (k) {
         var t = null; try { t = storage.getItem(k); if (t !== null) storage.removeItem(k); } catch (e) {}
         return [k, t];
       }).filter(function (x) { return x[1] !== null; });
