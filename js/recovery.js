@@ -3,7 +3,7 @@
   'use strict';
   var S = SWH.Store, UI = SWH.UI, h = UI.h;
   SWH.recovery = function (storage) {
-    var prefix = 'swh.pending.v1.', owner = S.uid(), slots = Object.create(null);
+    var prefix = 'swh.pending.v1.', owner = S.uid(), slots = Object.create(null), kept = Object.create(null);
     var db, queued = [], mirrorFailed = false;
     // Chromium can buffer localStorage beyond the life of its browser process.
     // Start a second transaction immediately, without blocking the editor on it.
@@ -69,6 +69,7 @@
       var text = JSON.stringify({ key: key, owner: owner, song: song, quick: quick });
       var r = JSON.parse(text);
       mirror(r, prev && prev.key);
+      if (kept[slot]) { mirror(null, kept[slot]); delete kept[slot]; }
       try {
         storage.setItem(key, text);
         if (storage.getItem(key) !== text) throw Error('refused');
@@ -87,6 +88,12 @@
       if (song && r && r.song && song !== SWH.App.song &&
           JSON.stringify(S.cloneSong(song)) !== JSON.stringify(S.cloneSong(r.song))) return;
       if (r) { drop(r.key); if (r.old) drop(r.old); delete slots[slot]; }
+      if (kept[slot]) { mirror(null, kept[slot]); delete kept[slot]; }
+      if (!song) return;
+      // "Saved" comes seconds before the browser has localStorage on the disk: the second copy holds what was saved that long.
+      var key = kept[slot] = prefix + owner + '.' + S.uid();
+      mirror(JSON.parse(JSON.stringify({ key: key, owner: owner, song: song })));
+      setTimeout(function () { if (kept[slot] === key) { mirror(null, key); delete kept[slot]; } }, 30000);
     }
     return { scan: scan, save: save, drop: drop, clear: clear };
   };

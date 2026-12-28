@@ -50,7 +50,7 @@ async function recover(p, before, word = 'Tin kite hal') {
   for (const id of Object.keys(before)) assert.deepEqual(after[id], before[id]);
   assert.equal(Object.values(after).find(s => !before[s.id]).lyrics.verse1[0], word);
 }
-async function kill() {
+async function kill(wait = 0) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'swh-kill-'));
   const launch = () => chromium.launchPersistentContext(dir, opts);
   let ctx = await launch();
@@ -62,24 +62,41 @@ async function kill() {
     const cdp = await ctx.browser().newBrowserCDPSession();
     const { processInfo } = await cdp.send('SystemInfo.getProcessInfo');
     const pid = processInfo.find(x => x.type === 'browser').id;
-    assert.ok(pid > 1 && fs.readFileSync('/proc/' + pid + '/cmdline', 'utf8').split('\0').includes('--user-data-dir=' + dir));
+    assert.ok(pid > 1); // our own browser: the id comes from its own debugging line
+    if (process.platform === 'linux') assert.ok(fs.readFileSync('/proc/' + pid + '/cmdline', 'utf8').split('\0').includes('--user-data-dir=' + dir));
     await p.click(line); await p.keyboard.press('Control+a');
     const closed = ctx.waitForEvent('close', { timeout: 6000 });
     const start = performance.now();
     await p.keyboard.insertText('Tin kite hal');
+    if (wait) await p.waitForTimeout(wait);
     process.kill(pid, 'SIGKILL');
     console.log('SIGKILL from input start (ms)', (performance.now() - start).toFixed(1));
     await closed;
     ctx = await launch();
     const q = ctx.pages()[0]; await q.goto(url);
-    await recover(q, before);
+    await q.waitForTimeout(500);
+    // "Saved" on the screen comes seconds before the browser has it on the disk: either it got there, or it is offered back.
+    if (wait && JSON.stringify(await shelf(q)) !== JSON.stringify(before)) assert.ok(JSON.stringify(await shelf(q)).includes('Tin kite hal'));
+    else await recover(q, before);
   } finally { await ctx.close(); }
 }
 (async () => {
   await new Promise(r => srv.listen(0, '127.0.0.1', r));
   url = 'http://127.0.0.1:' + srv.address().port + '/';
   browser = await chromium.launch(opts); console.log(browser.version());
-  await check('browser kill', kill, 'kill');
+  await check('browser kill', () => kill(), 'kill');
+  await check('browser kill two seconds after the save', () => kill(2000), 'kill');
+  // What was saved a moment ago is still held as a second copy: opening again must not offer it back when nothing was lost.
+  for (const [what, act] of [
+    ['deleted', p => p.evaluate(() => { const a = SWH.App, id = a.song.id; a.song = null; return a.lib.remove(id, a.lib.peek(id)); })],
+    ['put on the shelf', p => p.evaluate(() => { SWH.App.saveToShelf(); })],
+    ['typed in again and saved', async p => { await p.keyboard.type('f'); await p.waitForTimeout(1200); }]
+  ]) await check('no false offer after a song is ' + what, async p => {
+    await p.click(line); await p.keyboard.press('Control+a'); await p.keyboard.type('Tin kite hal'); await p.waitForTimeout(1500);
+    await act(p); await p.waitForTimeout(300); const before = await shelf(p);
+    await p.goto('about:blank'); await p.goto(url + '?again'); await p.waitForTimeout(900);
+    assert.equal(await p.locator('[data-test=recover-copy]').count(), 0); assert.deepEqual(await shelf(p), before);
+  });
   await check('first input before zero timer', async p => {
     const before = await shelf(p);
     const state = await p.evaluate(() => {
