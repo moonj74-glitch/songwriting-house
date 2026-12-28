@@ -208,6 +208,24 @@ async function kill(wait = 0) {
     assert.doesNotMatch(await p.evaluate(() => SWH.Stamps.byId('shelf').msg), /on this device/i);
     assert.ok(await p.isVisible('[data-test=save-banner]'));
   }, 'temp');
+  await check('the pending copy never takes the room the song needs', async p => {
+    const r = await p.evaluate(() => {
+      const real = Storage.prototype.setItem;
+      const size = (but) => Object.keys(localStorage).filter(k => k !== but).reduce((n, k) => n + k.length + localStorage[k].length, 0);
+      const limit = size() + 600; // room for the longer line, not for a second copy of the song beside it
+      Storage.prototype.setItem = function (k, v) { if (size(k) + k.length + v.length > limit) throw new DOMException('full', 'QuotaExceededError'); real.call(this, k, v); };
+      SWH.App.commit(x => { x.lyrics.verse1[0] = 'A line that fits'; });
+      const ok = SWH.App.flushSave();
+      return { ok, line: JSON.parse(localStorage['swh.songs.v1']).testA.lyrics.verse1[0], state: SWH.App.saveState, left: Object.keys(localStorage).filter(k => k.startsWith('swh.pending')).length };
+    });
+    assert.deepEqual(r, { ok: true, line: 'A line that fits', state: 'saved', left: 0 });
+    const s = await p.evaluate(() => { // a pending copy that fits at the moment of typing, and then nothing more does
+      const real = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (k, v) { if (k === 'swh.songs.v1' && Object.keys(localStorage).some(x => x.startsWith('swh.pending'))) throw new DOMException('full', 'QuotaExceededError'); real.call(this, k, v); };
+      SWH.App.commit(x => { x.lyrics.verse1[0] = 'Second line'; }); const ok = SWH.App.flushSave(); return { ok, line: JSON.parse(localStorage['swh.songs.v1']).testA.lyrics.verse1[0] };
+    });
+    assert.deepEqual(s, { ok: true, line: 'Second line' });
+  });
   await check('safe and saved are said only when they are true', async p => {
     const said = () => p.evaluate(() => {
       const A = SWH.App, box = document.createElement('div'); A.renderTitle(box);

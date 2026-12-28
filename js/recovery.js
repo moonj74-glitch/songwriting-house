@@ -95,7 +95,17 @@
       mirror(JSON.parse(JSON.stringify({ key: key, owner: owner, song: song })));
       setTimeout(function () { if (kept[slot] === key) { mirror(null, key); delete kept[slot]; } }, 30000);
     }
-    return { scan: scan, save: save, drop: drop, clear: clear };
+    // The copy in localStorage must never take the room the song itself needs. It steps aside (the one in IndexedDB stays);
+    // when that did not help, the function handed back puts it in its place again.
+    function stepAside() {
+      var texts = Object.keys(slots).map(function (s) { return slots[s].key; }).map(function (k) {
+        var t = null; try { t = storage.getItem(k); if (t !== null) storage.removeItem(k); } catch (e) {}
+        return [k, t];
+      }).filter(function (x) { return x[1] !== null; });
+      if (!texts.length) return null;
+      return function () { texts.forEach(function (x) { try { storage.setItem(x[0], x[1]); } catch (e) {} }); };
+    }
+    return { scan: scan, save: save, drop: drop, clear: clear, stepAside: stepAside };
   };
 
   SWH.offerRecovery = function (app, records) {
