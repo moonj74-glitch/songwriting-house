@@ -22,6 +22,32 @@
     function failed() { mirrorFailed = true; queued = []; }
     function scan(done) {
       var found = Object.create(null), sent = false;
+      // A real owner disappears when its document closes, even on a crash.
+      var locks, channel, present = new Set();
+      try {
+        locks = navigator.locks;
+        if (locks) locks.request(prefix + owner, function () {
+          return new Promise(function () {});
+        }).catch(function () {});
+      } catch (e) { locks = null; }
+      if (!locks) try {
+        channel = new BroadcastChannel(prefix);
+        channel.onmessage = function (e) {
+          if (e.data === '?') channel.postMessage(prefix + owner);
+          else present.add(e.data);
+        };
+      } catch (e) { channel = null; }
+      var offer = done;
+      done = function (records) {
+        function finish() { offer(records.filter(function (r) { return !present.has(prefix + r.owner); })); }
+        if (!records.length) return finish();
+        if (channel) { channel.postMessage('?'); setTimeout(finish, 120); return; }
+        if (!locks) return finish();
+        locks.query().then(function (state) {
+          state.held.forEach(function (lock) { present.add(lock.name); });
+          finish();
+        }, finish);
+      };
       function send() {
         if (sent) return;
         sent = true;
