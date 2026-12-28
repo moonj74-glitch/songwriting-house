@@ -25,7 +25,7 @@
       function send() {
         if (sent) return;
         sent = true;
-        done(Object.values(found).filter(function (r) {
+        var valid = Object.values(found).filter(function (r) {
           var q = r && r.quick;
           if (q && (!Number.isInteger(q.step) || q.step < 0 || q.step > 5 ||
               !Array.isArray(q.recipes) || !Number.isFinite(q.seed) ||
@@ -34,7 +34,16 @@
           return r && typeof r.key === 'string' && r.key.startsWith(prefix) &&
             r.owner !== owner && r.song && r.song.schema === S.SCHEMA &&
             typeof r.song.id === 'string' && r.song.lyrics;
-        }));
+        });
+        // Only suppress a validated predecessor from this very writer and slot.
+        var stale = new Set();
+        valid.forEach(function (r) {
+          var prev = found[r.previous];
+          if (prev && prev !== r && valid.includes(prev) && prev.owner === r.owner &&
+              prev.song.id === r.song.id && !!prev.quick === !!r.quick) stale.add(prev.key);
+        });
+        stale.forEach(drop);
+        done(valid.filter(function (r) { return !stale.has(r.key); }));
       }
       if (!storage) { failed(); send(); return; }
       try {
@@ -66,7 +75,7 @@
     function save(slot, song, quick) {
       if (!storage) return false;
       var prev = slots[slot], key = prefix + owner + '.' + S.uid();
-      var text = JSON.stringify({ key: key, owner: owner, song: song, quick: quick });
+      var text = JSON.stringify({ key: key, owner: owner, song: song, quick: quick, previous: prev && prev.key });
       var r = JSON.parse(text);
       mirror(r, prev && prev.key);
       if (kept[slot]) { mirror(null, kept[slot]); delete kept[slot]; }
