@@ -35,7 +35,7 @@
         };
       } catch (e) {}
     }
-    function scan(done) {
+    function scan(done, late) {
       var found = Object.create(null), sent = false;
       function send() {
         if (sent) return;
@@ -44,6 +44,9 @@
         locks.query().then(function (q) { give(q.held.map(function (l) { return l.name; })); }, function () { give([]); });
       }
       function give(open) {
+        // A tab that was closed a moment ago can still hold its lock: look once more, only for what it hid.
+        var hidden = Object.values(found).map(function (r) { return r && r.owner; }).filter(function (o) { return o !== owner && open.includes(prefix + o); });
+        if (hidden.length && !late) setTimeout(function () { scan(done, hidden); }, 3000);
         var valid = Object.values(found).filter(function (r) {
           var q = r && r.quick;
           if (q && (!Number.isInteger(q.step) || q.step < 0 || q.step > 5 ||
@@ -51,7 +54,7 @@
               !['vcvc', 'cvc'].includes(q.shape) ||
               ![q.verse, q.chorus, q.title].every(function (v) { return typeof v === 'string'; }))) return false;
           return r && typeof r.key === 'string' && r.key.startsWith(prefix) &&
-            r.owner !== owner && !open.includes(prefix + r.owner) && r.song && r.song.schema === S.SCHEMA &&
+            r.owner !== owner && !open.includes(prefix + r.owner) && (!late || late.includes(r.owner)) && r.song && r.song.schema === S.SCHEMA &&
             typeof r.song.id === 'string' && r.song.lyrics;
         });
         // Only suppress a validated predecessor from this very writer and slot.
@@ -64,12 +67,22 @@
         stale.forEach(drop);
         done(valid.filter(function (r) { return !stale.has(r.key); }));
       }
+      function read() {
+        var all = db.transaction('pending').objectStore('pending').getAll();
+        all.onsuccess = function () {
+          all.result.forEach(function (r) { if (r && !found[r.key]) found[r.key] = r; });
+          send();
+        };
+        all.onerror = send;
+      }
       if (!storage) { failed(); send(); return; }
       try {
         Object.keys(storage).filter(function (k) { return k.startsWith(prefix); }).forEach(function (k) {
           try { var r = JSON.parse(storage.getItem(k)); if (r && r.key === k) found[k] = r; } catch (e) {}
         });
       } catch (e) {}
+      if (late && !db) { send(); return; }
+      if (db) try { read(); return; } catch (e) { failed(); send(); return; }
       try {
         var req = indexedDB.open('swh.pending.v1', 1);
         req.onupgradeneeded = function () { req.result.createObjectStore('pending'); };
@@ -77,12 +90,7 @@
         req.onsuccess = function () {
           db = req.result;
           db.onversionchange = function () { db.close(); failed(); };
-          var read = db.transaction('pending').objectStore('pending').getAll();
-          read.onsuccess = function () {
-            read.result.forEach(function (r) { if (r && !found[r.key]) found[r.key] = r; });
-            send();
-          };
-          read.onerror = send;
+          read();
           queued.forEach(function (pair) { mirror(pair[0], pair[1]); }); queued = [];
         };
       } catch (e) { failed(); send(); }

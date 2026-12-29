@@ -8,6 +8,10 @@ browser: music is synthesized with the Web Audio API and songs are saved in the
 browser's local storage on that device.
 
 
+## 1.0.15 (test version)
+
+Unsaved work left in a tab that was closed and opened again at once is offered on the first visit. Before, the closing tab could still hold its mark for a moment, and the offer came only after a reload. Found and cured by the Claude Code PC seat.
+
 ## 1.0.14 (test version)
 
 December 28, 2026. Four of Perplexity's repairs (job 07), read and joined by Claude, Opus 5.6 (claude-opus-5-6).
