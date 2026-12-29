@@ -113,6 +113,18 @@ async function kill(wait = 0) {
     assert.equal(await p3.locator('[data-test=recover-copy]').count(), 0, 'both closed');
     await p3.close();
   });
+  // A tab that is closed and opened again at once: the old tab's lock can outlive it by a moment.
+  for (const [what, ms, want] of [['let go a moment later', 1500, 1], ['still held', 60000, 0]]) await check('work hidden by a lock ' + what, async p => {
+    const p2 = await p.context().newPage(); await p2.goto(url);
+    await p2.evaluate(ms => new Promise(ok => { const s = SWH.Store.cloneSong(SWH.App.lib.peek('testA')); s.lyrics.verse1[0] = 'Not saved yet';
+      const key = 'swh.pending.v1.gone.1'; localStorage[key] = JSON.stringify({ key, owner: 'gone', song: s });
+      navigator.locks.request('swh.pending.v1.gone', () => { ok(); return new Promise(r => setTimeout(r, ms)); }); }), ms);
+    const p3 = await p.context().newPage(); await p3.goto(url); await p3.waitForTimeout(700);
+    assert.equal(await p3.locator('[data-test=recover-copy]').count(), 0, 'not while it is held');
+    await p3.waitForTimeout(3600); assert.equal(await p3.locator('[data-test=recover-copy]').count(), want);
+    if (want) { await p3.getByText('Later', { exact: true }).click(); await p3.waitForTimeout(3600); assert.equal(await p3.locator('[data-test=recover-copy]').count(), 0, 'asked once'); }
+    await p2.close(); await p3.close();
+  });
   await check('first input before zero timer', async p => {
     const before = await shelf(p);
     const state = await p.evaluate(() => {
