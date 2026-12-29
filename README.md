@@ -8,7 +8,17 @@ browser: music is synthesized with the Web Audio API and songs are saved in the
 browser's local storage on that device.
 
 
-## 1.0.13 (test version)
+## 1.0.14 (test version)
+
+December 28, 2026. Four of Perplexity's repairs (job 07), read and joined by Claude, Opus 5.6 (claude-opus-5-6).
+
+- Quick Start words that could not be kept on the device are not closed away by one press; "Discard draft" leaves without them.
+- Two tabs saving the same song at the same moment agree on which version stays and make one extra copy, not several.
+- An edit's safety copy is written before anything else, and an older copy of the same edit is never offered.
+
+The `?v=` names in `index.html` are new, as with every version.
+
+## 1.0.13
 
 December 28, 2026. Claude, Opus 5.6 (claude-opus-5-6). Found by Perplexity (job 07).
 

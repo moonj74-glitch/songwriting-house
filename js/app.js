@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var SWH = window.SWH, M = SWH.Music, S = SWH.Store, A = SWH.Audio, UI = SWH.UI, h = UI.h;
-  var VERSION = '1.0.13';
+  var VERSION = '1.0.14';
   var KEY_BLANK = 'swh.blank'; // sessionStorage: the new, still empty song open in this tab
   var UNDO_PART = { lyrics: 'lyrics', melody: 'melody', chords: 'chords', structure: 'arrangement' };
   // Song fields each undo part restores. Lyric undo also restores scrap paper, so a line moved to scraps comes back once.
@@ -1163,7 +1163,7 @@
       api = UI.modal({ title: 'A quick first song', character: 'maple', className: 'modal--wide', body: body,
         beforeClose: function () {
           if (!self.quickUnsafe) return true;
-          UI.toast('Quick Start is only in this tab. Finish or copy your words before leaving.', 'warn');
+          UI.toast('These words could not be kept on this device. Go on to the end, or press "Discard draft" to leave without them.', 'warn');
           return false;
         },
         actions: [{ label: 'Not now', test: 'quick-close' }, { label: 'Discard draft', onClick: function () {

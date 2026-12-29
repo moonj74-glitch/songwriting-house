@@ -113,6 +113,18 @@ async function kill(wait = 0) {
     assert.equal(await p3.locator('[data-test=recover-copy]').count(), 0, 'both closed');
     await p3.close();
   });
+  await check('Quick Start words that could not be kept are not closed away', async p => {
+    await p.evaluate(() => {
+      const real = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (k, v) { if (k.startsWith('swh.pending')) throw new DOMException('full', 'QuotaExceededError'); real.call(this, k, v); };
+      const a = SWH.App; a.newSong('free'); a.flushSave(); a.showQuickStart();
+    });
+    await p.locator('[data-test^=quick-topic-]').first().click(); await p.click('[data-test=quick-next]');
+    await p.fill('[data-test=quick-verse]', 'Cloud oven'); await p.click('[data-test=quick-close]');
+    assert.equal(await p.inputValue('[data-test=quick-verse]'), 'Cloud oven');
+    await p.keyboard.press('Escape'); assert.equal(await p.inputValue('[data-test=quick-verse]'), 'Cloud oven');
+    await p.getByRole('button', { name: 'Discard draft' }).click(); assert.equal(await p.locator('[data-test=quick-verse]').count(), 0);
+  });
   await check('first input before zero timer', async p => {
     const before = await shelf(p);
     const state = await p.evaluate(() => {
